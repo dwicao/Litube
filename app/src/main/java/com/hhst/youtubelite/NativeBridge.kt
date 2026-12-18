@@ -57,7 +57,6 @@ object NativeBridge {
         if (load()) runCatching { nativeDestinationVisible(kind, hideShorts) }.getOrNull()
             ?: !(hideShorts && kind == "shorts")
         else !(hideShorts && kind == "shorts")
-    }
 
     @JvmStatic external fun nativeContentLinkKind(input: String): String
 
