@@ -4,3 +4,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "YouTube identifiers, format models and layered cache (port of extractor package)"
+
+[dependencies]
+serde_json = "1"

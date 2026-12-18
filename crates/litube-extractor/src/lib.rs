@@ -5,6 +5,8 @@
 pub mod adaptive_client;
 pub mod cache;
 pub mod cookie_identity;
+pub mod media_plan;
 pub mod model;
 pub mod read_retry;
+pub mod session_config;
 pub mod video_id;

@@ -63,9 +63,10 @@ enum class StreamClient(
     val webTokens: Boolean get() = clientName.startsWith("WEB")
 
     companion object {
-        fun byName(name: String): StreamClient? = entries.firstOrNull {
-            it.name == name || it.clientName == name
-        }
+        fun byName(name: String): StreamClient? =
+            com.hhst.youtubelite.NativeBridge.streamClientByName(name)
+                ?.let { canonical -> entries.firstOrNull { it.name == canonical } }
+                ?: entries.firstOrNull { it.name == name || it.clientName == name }
     }
 }
 

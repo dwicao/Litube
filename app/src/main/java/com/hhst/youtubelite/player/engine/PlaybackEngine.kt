@@ -69,7 +69,9 @@ import com.hhst.youtubelite.player.datasource.MediaSourceResolver
 import com.hhst.youtubelite.player.datasource.StreamSelection
 import com.hhst.youtubelite.player.datasource.SubtitleSelection
 import com.hhst.youtubelite.player.sponsor.SponsorBlockManager
+import com.hhst.youtubelite.player.sponsor.RustSponsorSkipController
 import com.hhst.youtubelite.player.sponsor.SponsorSkipController
+import com.hhst.youtubelite.player.sponsor.SponsorSkipper
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -330,7 +332,8 @@ class PlaybackEngine(
     private var receiverVideoId: String? = null
     /** True across the seek this engine issued for a sponsor skip. */
     private var skipSeekInProgress = false
-    private val sponsorSkip = SponsorSkipController()
+    private val sponsorSkip: SponsorSkipper =
+        RustSponsorSkipController.createOrNull() ?: SponsorSkipController()
 
     private val _snapshot = MutableStateFlow(PlaybackSnapshot())
     override val snapshot: StateFlow<PlaybackSnapshot> = _snapshot.asStateFlow()
@@ -589,6 +592,7 @@ class PlaybackEngine(
             // Fired from the manager's IO scope; snapshot writes are main-confined.
             handler.post {
                 _snapshot.value = _snapshot.value.copy(sponsorSegments = segments)
+                sponsorSkip.onSegmentsLoaded(segments)
             }
         }
     }
@@ -606,13 +610,15 @@ class PlaybackEngine(
                 // accuracy, so SponsorBlock stays local-only.
                 if (activePlayer() === player) {
                     val p = player
-                    val skipTo = sponsorSkip.tick(
-                        p.currentPosition, sponsorBlock.currentSegments,
-                        prefs.isEnabled(PreferenceKeys.SPONSOR_COUNTDOWN),
-                    )
-                    if (skipTo != null) {
-                        skipSeekInProgress = true
-                        p.seekTo(skipTo)
+                    if (p.currentPosition >= sponsorSkip.nextBoundaryMs() || sponsorSkip.countdownSec != null) {
+                        val skipTo = sponsorSkip.tick(
+                            p.currentPosition, sponsorBlock.currentSegments,
+                            prefs.isEnabled(PreferenceKeys.SPONSOR_COUNTDOWN),
+                        )
+                        if (skipTo != null) {
+                            skipSeekInProgress = true
+                            p.seekTo(skipTo)
+                        }
                     }
                 }
             }

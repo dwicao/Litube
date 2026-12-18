@@ -11,10 +11,13 @@ import com.hhst.youtubelite.player.sponsor.SponsorBlockManager.Segment
  * within [HIGHLIGHT_CHIP_WINDOW_MS] and retires the point on tap.
  * Suppression keys on [Segment] identity (start/end/category), not list index,
  * so a later refetch keeps the user's opt-out.
+ *
+ * This is the fallback implementation used when the Rust-backed
+ * [RustSponsorSkipController] is unavailable; the two are kept identical.
  */
 class SponsorSkipController(
     private val countdownMs: Long = DEFAULT_COUNTDOWN_MS,
-) {
+) : SponsorSkipper {
     private val suppressed = HashSet<Segment>()
     private val retiredHighlights = HashSet<Segment>()
     private var pending: Segment? = null
@@ -22,19 +25,19 @@ class SponsorSkipController(
     private var highlightChip: Segment? = null
 
     /** Whole seconds left on the pre-skip countdown; null hides the card. */
-    var countdownSec: Int? = null
+    override var countdownSec: Int? = null
         private set
 
     /** True while position sits inside a segment that will not auto-skip. */
-    var chipActive: Boolean = false
+    override var chipActive: Boolean = false
         private set
 
     /** True when [chipActive] is a highlight point (chip jumps TO it). */
-    var chipIsHighlight: Boolean = false
+    override var chipIsHighlight: Boolean = false
         private set
 
     /** Advances state by [posMs]; returns seek target when skip should fire, else null. */
-    fun tick(posMs: Long, segments: List<Segment>, countdownEnabled: Boolean): Long? {
+    override fun tick(posMs: Long, segments: List<Segment>, countdownEnabled: Boolean): Long? {
         val skippable = segments.filter { it.endMs > it.startMs }
         countdownSec = null
         chipActive = false
@@ -110,13 +113,13 @@ class SponsorSkipController(
     }
 
     /** User pressed "cancel" on the pre-skip card: suppress that segment. */
-    fun cancelPending() {
+    override fun cancelPending() {
         pending?.let { suppressed += it }
         pending = null
         countdownSec = null
     }
 
-    fun skipPending(): Long? {
+    override fun skipPending(): Long? {
         val target = pending?.endMs
         pending?.let { suppressed += it }
         pending = null
@@ -125,18 +128,18 @@ class SponsorSkipController(
     }
 
     /** A deliberate seek: landing inside a segment opts out of skipping it. */
-    fun onUserSeek(posMs: Long, segments: List<Segment>) {
+    override fun onUserSeek(posMs: Long, segments: List<Segment>) {
         segmentAt(posMs, segments)?.let { suppressed += it }
         pending = null
         countdownSec = null
     }
 
     /** Manual chip target: highlight point, or segment end at [posMs]. */
-    fun chipTarget(posMs: Long, segments: List<Segment>): Long? =
+    override fun chipTarget(posMs: Long, segments: List<Segment>): Long? =
         if (chipIsHighlight) highlightChip?.startMs else segmentAt(posMs, segments)?.endMs
 
     /** Highlight chip tapped: retire that point for the rest of the video. */
-    fun dismissHighlightChip() {
+    override fun dismissHighlightChip() {
         highlightChip?.let { retiredHighlights += it }
         highlightChip = null
         chipActive = false
@@ -144,7 +147,7 @@ class SponsorSkipController(
     }
 
     /** New video: drop suppression state from the previous one. */
-    fun reset() {
+    override fun reset() {
         suppressed.clear()
         retiredHighlights.clear()
         pending = null
@@ -155,8 +158,11 @@ class SponsorSkipController(
         chipIsHighlight = false
     }
 
+    /** The Kotlin controller ticks on every poll, as it always has. */
+    override fun nextBoundaryMs(): Long = -1L
+
     companion object {
-        private const val DEFAULT_COUNTDOWN_MS = 5_000L
+        internal const val DEFAULT_COUNTDOWN_MS = 5_000L
 
         /** Highlight chip visibility window around the point marker. */
         private const val HIGHLIGHT_CHIP_WINDOW_MS = 15_000L

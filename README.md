@@ -31,6 +31,34 @@ shell keeps what Android owns: Compose UI, Media3 playback, services,
 notifications and the JavaScript solver assets. `NativeBridge` loads
 `liblitube_android.so` and falls back to Kotlin when it is absent.
 
+### What is still Kotlin, and why
+
+Every Kotlin package is in exactly one of these states (its pure logic lives
+in `crates/` unless noted):
+
+- **Wired through JNI** (Rust answers at runtime, identical Kotlin fallback):
+  `core` (URL/page policy), `extractor` (video IDs, start positions,
+  stream-client lookup, adaptive client order, session-config scalar
+  fields), `player` (SponsorBlock parsing and the skip state machine with
+  boundary-gated ticks), `navigation` (content-link kinds), and the
+  hide-shorts filtering used by `home`, `channel`, `search`, `subscriptions`
+  and `ui`. `extension` preference keys/defaults are mirrored in
+  `litube-domains`.
+- **Ported, not yet wired**: the remaining pure logic in `litube-downloader`
+  (state machine, share/media combos, settings), `litube-cast` (sidx and
+  protocol types), `litube-diagnostics` (watchdog/events), the per-feature
+  rules in `litube-domains`, and `litube-player` stream/track selection.
+  Their Kotlin counterparts still run; wiring proceeds where a clean batch
+  seam exists (selection works on `youtubeapi` format objects owned by the
+  external library, so it stays shell-side for now).
+- **Shell-only by necessity**: `di` (Koin wiring), `feedback` (one Compose
+  sheet), all `presentation/` Compose UI and ViewModels, Media3 engine glue,
+  WorkManager/notifications/SAF, NSD cast discovery and the NanoHTTPD proxy,
+  Room/SQLite storage, Coil image decoding, and the JavaScript challenge
+  solver (it needs a JS engine). The InnerTube browse/player response parsing
+  itself lives in the external `youtubeapi` library
+  (`com.liskovsoft.youtubeapi`), outside this repo.
+
 Everything is built by GitHub CI only — including the cargo-ndk `.so` build
 into `jniLibs`, the 85% Rust line-coverage gate (`cargo llvm-cov`), and release
 signing. Release APKs are signed with the public AOSP test key: anyone can

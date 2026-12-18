@@ -99,8 +99,14 @@ class SponsorBlockManager(
         }
     }
 
-    private fun enabledCategories(): List<String> =
-        CATEGORY_PREFS.filter { prefs.isEnabled(it.first) }.map { it.second }
+    private fun enabledCategories(): List<String> {
+        var mask = 0
+        CATEGORY_PREFS.forEachIndexed { index, pref ->
+            if (prefs.isEnabled(pref.first)) mask = mask or (1 shl index)
+        }
+        return com.hhst.youtubelite.NativeBridge.sponsorCategoryNames(mask)
+            ?: CATEGORY_PREFS.filter { prefs.isEnabled(it.first) }.map { it.second }
+    }
 
     /** Drop categories the user just disabled; refetch if a category was enabled. */
     @Synchronized
@@ -167,7 +173,19 @@ class SponsorBlockManager(
         /** Distinguishes empty results, HTTP failures and invalid responses. */
         fun interpretHttp(code: Int, body: String?, videoId: String): List<Segment>? {
             if (code == 404) return emptyList()
-            if (code in 200..299) return SponsorBlockParser.parse(body.orEmpty(), videoId)
+            if (code in 200..299) {
+                val rows = com.hhst.youtubelite.NativeBridge.sponsorParseRows(body.orEmpty(), videoId)
+                if (rows != null) {
+                    return rows.mapNotNull { row ->
+                        val parts = row.split('\t')
+                        val start = parts.getOrNull(0)?.toLongOrNull()
+                        val end = parts.getOrNull(1)?.toLongOrNull()
+                        if (parts.size != 3 || start == null || end == null) null
+                        else Segment(start, end, parts[2])
+                    }
+                }
+                return SponsorBlockParser.parse(body.orEmpty(), videoId)
+            }
             return null
         }
     }

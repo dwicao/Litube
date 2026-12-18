@@ -6,4 +6,5 @@
 pub mod audio_track;
 pub mod claim;
 pub mod selection;
+pub mod sponsor;
 pub mod subtitle_selection;

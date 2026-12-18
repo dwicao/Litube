@@ -74,12 +74,20 @@ class YoutubeExtractionHost(
     }
 
     override fun deferredClients(videoId: String): Set<StreamClient> =
-        clientOrder.refusedFor(videoId, sessions.scopeHint())
+        com.hhst.youtubelite.NativeBridge.refusedClientNames(
+            videoId, sessions.scopeHint(), System.currentTimeMillis(),
+        )?.mapNotNull { StreamClient.byName(it) }?.toSet()
+            ?: clientOrder.refusedFor(videoId, sessions.scopeHint())
 
     override fun noteMediaRejected(videoId: String, url: String, reason: MediaRejection, diagnosticContext: DiagnosticContext?): StreamClient? {
         val plan = runCatching { plans.plan(url) }.getOrNull() ?: return null
         if (!sessions.isMediaCurrent(plan.session)) return null
-        clientOrder.mediaForbidden(videoId, sessions.scopeHint(), plan.client)
+        if (!com.hhst.youtubelite.NativeBridge.noteMediaForbidden(
+                videoId, sessions.scopeHint(), plan.client.name, System.currentTimeMillis(),
+            )
+        ) {
+            clientOrder.mediaForbidden(videoId, sessions.scopeHint(), plan.client)
+        }
         AppLog.event(AppLog.Category.EXTRACTOR,
             "client_media_rejected", mapOf("client" to plan.client.name, "reason" to reason.code,
                 "defer_ms" to 30_000), context = diagnosticContext)

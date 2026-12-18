@@ -193,7 +193,8 @@ class YoutubeSessionProvider(context: Context, private val http: OkHttpClient,
         val secondary = syncParts.getOrNull(1)?.isNotBlank() == true
         val delegated = config.text("DELEGATED_SESSION_ID") ?: syncParts.firstOrNull()?.takeIf { secondary }
         val user = config.text("USER_SESSION_ID") ?: (if (secondary) syncParts[1] else syncParts.firstOrNull())?.takeIf { it.isNotBlank() }
-        val visitor = config.text("VISITOR_DATA") ?: config.obj("INNERTUBE_CONTEXT").obj("client").text("visitorData")
+        val visitor = com.hhst.youtubelite.NativeBridge.sessionFields(config.toString())?.getOrNull(5)?.takeIf { it.isNotEmpty() }
+            ?: (config.text("VISITOR_DATA") ?: config.obj("INNERTUBE_CONTEXT").obj("client").text("visitorData"))
         val loggedIn = config.flag("LOGGED_IN", cookies.contains("LOGIN_INFO=") || cookies.contains("SAPISID="))
         val account = if (!loggedIn) WebAccount.ANONYMOUS
             else if (config.flag("IS_PREMIUM", false)) WebAccount.PREMIUM
@@ -343,7 +344,8 @@ class YoutubeSessionProvider(context: Context, private val http: OkHttpClient,
     }
 
     private fun currentKey(): String {
-        val visitor = config.text("VISITOR_DATA") ?: config.obj("INNERTUBE_CONTEXT").obj("client").text("visitorData")
+        val visitor = com.hhst.youtubelite.NativeBridge.sessionFields(config.toString())?.getOrNull(5)?.takeIf { it.isNotEmpty() }
+            ?: (config.text("VISITOR_DATA") ?: config.obj("INNERTUBE_CONTEXT").obj("client").text("visitorData"))
         return digest("$identity:$generation:$visitor:${config.text("DATASYNC_ID", "")}:${accountIndex(config)}")
     }
 
@@ -403,12 +405,25 @@ class YoutubeSessionProvider(context: Context, private val http: OkHttpClient,
         internal fun pageRequest(url: String, ua: String, cookies: Map<String, String>): Request = Request.Builder()
             .url(url).header("User-Agent", ua).header("Cookie", cookies[pageOrigin(url)].orEmpty()).build()
 
-        internal fun configurationIdentity(value: JsonObject) = listOf(accountIndex(value),
-            value.text("DELEGATED_SESSION_ID", ""), value.text("USER_SESSION_ID", ""),
-            value.text("PLAYER_JS_URL", ""), value.obj("INNERTUBE_CONTEXT").obj("client").text("clientVersion", ""),
-            value.text("DATASYNC_ID", ""), value.text("VISITOR_DATA") ?: value.obj("INNERTUBE_CONTEXT").obj("client").text("visitorData"), value.flag("LOGGED_IN", false), value.flag("IS_PREMIUM", false),
-            value.obj("EXPERIMENT_FLAGS"), value.obj("EXPERIMENTS_FORCED_FLAGS"),
-            value.obj("WEB_PLAYER_CONTEXT_CONFIGS").entries.map { (it.value as? JsonObject)?.text("serializedExperimentFlags", "") }.sortedBy { it.orEmpty() }).toString()
+        internal fun configurationIdentity(value: JsonObject): String {
+            val fields = com.hhst.youtubelite.NativeBridge.sessionFields(value.toString())
+            // Rust scalar extraction first (indices: playerJsUrl, clientVersion,
+            // delegated, user, datasync, visitorData, loggedIn, isPremium);
+            // every fallback below is the original tolerant accessor read.
+            val visitor = fields?.getOrNull(5)?.takeIf { it.isNotEmpty() }
+                ?: (value.text("VISITOR_DATA") ?: value.obj("INNERTUBE_CONTEXT").obj("client").text("visitorData"))
+            return listOf(accountIndex(value),
+                fields?.getOrNull(2) ?: value.text("DELEGATED_SESSION_ID", ""),
+                fields?.getOrNull(3) ?: value.text("USER_SESSION_ID", ""),
+                fields?.getOrNull(0) ?: value.text("PLAYER_JS_URL", ""),
+                fields?.getOrNull(1) ?: value.obj("INNERTUBE_CONTEXT").obj("client").text("clientVersion", ""),
+                fields?.getOrNull(4) ?: value.text("DATASYNC_ID", ""),
+                visitor,
+                fields?.let { it[6] == "1" } ?: value.flag("LOGGED_IN", false),
+                fields?.let { it[7] == "1" } ?: value.flag("IS_PREMIUM", false),
+                value.obj("EXPERIMENT_FLAGS"), value.obj("EXPERIMENTS_FORCED_FLAGS"),
+                value.obj("WEB_PLAYER_CONTEXT_CONFIGS").entries.map { (it.value as? JsonObject)?.text("serializedExperimentFlags", "") }.sortedBy { it.orEmpty() }).toString()
+        }
         const val ORIGIN = "https://www.youtube.com"
 
         /**

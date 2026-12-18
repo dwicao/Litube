@@ -13,3 +13,4 @@ jni = "0.21"
 litube-core = { path = "../litube-core" }
 litube-domains = { path = "../litube-domains" }
 litube-extractor = { path = "../litube-extractor" }
+litube-player = { path = "../litube-player" }
