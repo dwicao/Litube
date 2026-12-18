@@ -727,4 +727,10 @@
     <string name="ui_something_went_wrong_please_try_again">Radās kļūda. Mēģiniet vēlreiz.</string>
     <string name="chat_message_character_limit">Ziņojumā var būt ne vairāk kā %1$d rakstzīmes.</string>
     <string name="playlist_action_entry_limit">Šis atskaņošanas saraksts pārsniedz %1$d ierakstu ierobežojumu; darbība tiks piemērota pirmajiem %2$d ierakstiem.</string>
+    <string name="about_download_update">Download &amp; install %1$s (%2$s)</string>
+    <string name="about_update_downloading">Downloading update… %1$d%%</string>
+    <string name="about_update_verifying">Verifying download…</string>
+    <string name="about_update_hash_mismatch">Downloaded file failed verification. Update cancelled.</string>
+    <string name="about_update_install_permission">Allow installs in system settings for Litube, then tap Download &amp; install again.</string>
+    <string name="about_update_opening_installer">Opening installer…</string>
 </resources>

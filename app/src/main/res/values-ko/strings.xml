@@ -727,4 +727,10 @@
     <string name="signin_error_connection">연결되어 있지 않습니다. 네트워크를 확인하고 다시 시도하세요.</string>
     <string name="signin_error_refused">YouTube에서 로그인을 거부했습니다. 다시 시도하세요.</string>
     <string name="signin_error_failed">로그인하지 못했습니다. 다시 시도하세요.</string>
+    <string name="about_download_update">Download &amp; install %1$s (%2$s)</string>
+    <string name="about_update_downloading">Downloading update… %1$d%%</string>
+    <string name="about_update_verifying">Verifying download…</string>
+    <string name="about_update_hash_mismatch">Downloaded file failed verification. Update cancelled.</string>
+    <string name="about_update_install_permission">Allow installs in system settings for Litube, then tap Download &amp; install again.</string>
+    <string name="about_update_opening_installer">Opening installer…</string>
 </resources>

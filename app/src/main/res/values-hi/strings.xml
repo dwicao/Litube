@@ -727,4 +727,10 @@
     <string name="signin_error_connection">कनेक्शन नहीं है। नेटवर्क जाँचें और फिर से कोशिश करें।</string>
     <string name="signin_error_refused">YouTube ने साइन इन अस्वीकार कर दिया। फिर से कोशिश करें।</string>
     <string name="signin_error_failed">साइन इन नहीं हो सका। फिर से कोशिश करें।</string>
+    <string name="about_download_update">Download &amp; install %1$s (%2$s)</string>
+    <string name="about_update_downloading">Downloading update… %1$d%%</string>
+    <string name="about_update_verifying">Verifying download…</string>
+    <string name="about_update_hash_mismatch">Downloaded file failed verification. Update cancelled.</string>
+    <string name="about_update_install_permission">Allow installs in system settings for Litube, then tap Download &amp; install again.</string>
+    <string name="about_update_opening_installer">Opening installer…</string>
 </resources>

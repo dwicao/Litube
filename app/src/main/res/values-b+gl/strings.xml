@@ -727,4 +727,10 @@
     <string name="signin_error_connection">Sen conexión. Comproba a rede e téntao de novo.</string>
     <string name="signin_error_refused">YouTube rexeitou o inicio de sesión. Téntao de novo.</string>
     <string name="signin_error_failed">Fallou o inicio de sesión. Téntao de novo.</string>
+    <string name="about_download_update">Download &amp; install %1$s (%2$s)</string>
+    <string name="about_update_downloading">Downloading update… %1$d%%</string>
+    <string name="about_update_verifying">Verifying download…</string>
+    <string name="about_update_hash_mismatch">Downloaded file failed verification. Update cancelled.</string>
+    <string name="about_update_install_permission">Allow installs in system settings for Litube, then tap Download &amp; install again.</string>
+    <string name="about_update_opening_installer">Opening installer…</string>
 </resources>

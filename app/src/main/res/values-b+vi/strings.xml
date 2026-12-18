@@ -727,4 +727,10 @@
     <string name="signin_error_connection">Không có kết nối. Hãy kiểm tra mạng rồi thử lại.</string>
     <string name="signin_error_refused">YouTube đã từ chối yêu cầu đăng nhập. Hãy thử lại.</string>
     <string name="signin_error_failed">Đăng nhập không thành công. Hãy thử lại.</string>
+    <string name="about_download_update">Download &amp; install %1$s (%2$s)</string>
+    <string name="about_update_downloading">Downloading update… %1$d%%</string>
+    <string name="about_update_verifying">Verifying download…</string>
+    <string name="about_update_hash_mismatch">Downloaded file failed verification. Update cancelled.</string>
+    <string name="about_update_install_permission">Allow installs in system settings for Litube, then tap Download &amp; install again.</string>
+    <string name="about_update_opening_installer">Opening installer…</string>
 </resources>

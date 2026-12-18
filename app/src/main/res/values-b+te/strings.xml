@@ -727,4 +727,10 @@
     <string name="signin_error_connection">కనెక్షన్ లేదు. నెట్‌వర్క్‌ను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.</string>
     <string name="signin_error_refused">YouTube సైన్ ఇన్ అభ్యర్థనను తిరస్కరించింది. మళ్లీ ప్రయత్నించండి.</string>
     <string name="signin_error_failed">సైన్ ఇన్ కాలేదు. మళ్లీ ప్రయత్నించండి.</string>
+    <string name="about_download_update">Download &amp; install %1$s (%2$s)</string>
+    <string name="about_update_downloading">Downloading update… %1$d%%</string>
+    <string name="about_update_verifying">Verifying download…</string>
+    <string name="about_update_hash_mismatch">Downloaded file failed verification. Update cancelled.</string>
+    <string name="about_update_install_permission">Allow installs in system settings for Litube, then tap Download &amp; install again.</string>
+    <string name="about_update_opening_installer">Opening installer…</string>
 </resources>
