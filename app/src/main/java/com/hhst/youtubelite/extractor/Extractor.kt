@@ -58,6 +58,7 @@ class Extractor(
     }
     fun noteMediaRejected(videoId: String, url: String, reason: MediaRejection, diagnosticContext: DiagnosticContext? = null): StreamClient? =
         host?.noteMediaRejected(videoId, url, reason, diagnosticContext)
+    fun deferredClients(videoId: String): Set<StreamClient> = host?.deferredClients(videoId).orEmpty()
     fun extractionDiagnostics(): String = host?.extractionDiagnostics().orEmpty()
     fun recoveryScope(): String = host?.recoveryScope().orEmpty()
 

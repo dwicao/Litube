@@ -124,7 +124,7 @@ class MscPlayback(
                     stream.formats = (stream.formats + extra.formats).distinctBy { format -> format.url }
                 }
             }
-            attachMissingPoToken(value.client, task, stream)
+            value.client?.let { attachMissingPoToken(it, task, stream) }
             return Resolved(mapMetadata(videoId, answer), stream)
         }
     }
