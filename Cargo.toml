@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/litube-core",
+    "crates/litube-extractor",
+    "crates/litube-downloader",
+    "crates/litube-player",
+    "crates/litube-cast",
+    "crates/litube-diagnostics",
+    "crates/litube-android",
+]
+
+[workspace.package]
+version = "5.0.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Litube portable core logic, ported from Kotlin"
+
+[profile.release]
+lto = "thin"

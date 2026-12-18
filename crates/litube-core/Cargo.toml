@@ -1,0 +1,6 @@
+[package]
+name = "litube-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Markup escaping, URL policy and page classification (port of core package)"

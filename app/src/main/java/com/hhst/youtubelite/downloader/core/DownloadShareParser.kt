@@ -72,7 +72,8 @@ object DownloadShareParser {
             else -> extraText ?: dataString
         } ?: return null
         val url = extractUrl(candidate) ?: return null
-        val videoId = VideoId.parse(url)
+        // Rust core first (litube-extractor), Kotlin VideoId as fallback.
+        val videoId = com.hhst.youtubelite.NativeBridge.videoId(url) ?: VideoId.parse(url)
         if (videoId != null) return DownloadShareTarget.Video(videoId, url)
         if (isPlaylistOnly(url)) return DownloadShareTarget.Playlist(url, playlistId(url))
         return null

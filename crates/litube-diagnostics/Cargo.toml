@@ -1,0 +1,6 @@
+[package]
+name = "litube-diagnostics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Diagnostic progress watchdog (port of diagnostics/DiagnosticProgressWatchdog)"

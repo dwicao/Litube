@@ -1,0 +1,6 @@
+[package]
+name = "litube-extractor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "YouTube identifiers, format models and layered cache (port of extractor package)"

@@ -33,6 +33,9 @@ class App : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         AppLog.initialize(this)
+        // Rust core (liblitube.so from CI's cargo-ndk build); failure only
+        // means Kotlin fallbacks serve the bridged calls.
+        NativeBridge.load()
         if (EjsRuntimeProcess.initialize(this)) return
         com.hhst.youtubelite.core.YoutubeThumbnail.initialize(this)
         // Restore only for this exact WebView and OS build. Playback need not initialize

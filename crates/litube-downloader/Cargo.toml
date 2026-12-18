@@ -1,0 +1,10 @@
+[package]
+name = "litube-downloader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Download state machine, share parsing and mux combo matrix (port of downloader/core)"
+
+[dependencies]
+litube-core = { path = "../litube-core" }
+litube-extractor = { path = "../litube-extractor" }

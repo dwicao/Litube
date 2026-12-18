@@ -56,3 +56,8 @@
 -keepclassmembers class androidx.media3.exoplayer.source.ProgressiveMediaSource$Factory {
     *** enableLazyLoadingWithSingleTrack(int, androidx.media3.common.Format);
 }
+
+# JNI bridge to the Rust core (liblitube.so): R8 must not strip or rename it.
+-keepclasseswithmembernames class * {
+    native <methods>;
+}

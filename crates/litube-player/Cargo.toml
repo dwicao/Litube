@@ -1,0 +1,9 @@
+[package]
+name = "litube-player"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Stream/audio-track selection and playback policy (port of player/datasource logic)"
+
+[dependencies]
+litube-extractor = { path = "../litube-extractor" }

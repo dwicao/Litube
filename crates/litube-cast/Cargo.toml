@@ -1,0 +1,6 @@
+[package]
+name = "litube-cast"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "DASH sidx parsing for the cast segment list (port of cast/SidxParser)"

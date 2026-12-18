@@ -21,3 +21,6 @@ local.properties
 *.patch
 
 /scripts/
+# Rust workspace (built by GitHub CI only)
+/target/
+app/src/main/jniLibs/
