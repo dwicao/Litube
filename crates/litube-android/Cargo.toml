@@ -14,3 +14,4 @@ litube-core = { path = "../litube-core" }
 litube-domains = { path = "../litube-domains" }
 litube-extractor = { path = "../litube-extractor" }
 litube-player = { path = "../litube-player" }
+litube-downloader = { path = "../litube-downloader" }

@@ -316,6 +316,28 @@ object DownloadLimits {
 
 object BatchStatsCalculator {
     fun compute(items: List<ItemSnapshot>): BatchStats {
+        // Rust first (`litube-downloader::batch_stats`); parallel arrays in
+        // one JNI call, Kotlin loop below is the identical host fallback.
+        val stats = com.hhst.youtubelite.NativeBridge.batchStats(
+            BooleanArray(items.size) { items[it].skipped },
+            BooleanArray(items.size) { items[it].task.task.userCancelled },
+            BooleanArray(items.size) { items[it].task.task.userPaused },
+            IntArray(items.size) { items[it].task.task.status.ordinal },
+            IntArray(items.size) { items[it].task.task.phase.ordinal },
+            IntArray(items.size) { items[it].task.task.completion.ordinal },
+        )
+        if (stats != null) {
+            return BatchStats(
+                completed = stats[0],
+                failed = stats[1],
+                cancelled = stats[2],
+                skipped = stats[3],
+                running = stats[4],
+                queued = stats[5],
+                paused = stats[6],
+                total = stats[7],
+            )
+        }
         var completed = 0
         var failed = 0
         var cancelled = 0

@@ -264,4 +264,13 @@ mod tests {
         once.reset();
         assert!(once.consume("v:y", 13_200));
     }
+
+    #[test]
+    fn view_data_and_send_extra_agree() {
+        let from_send =
+            parse(Some(ACTION_SEND), Some("https://youtu.be/dQw4w9WgXcQ"), None).unwrap();
+        let from_view =
+            parse(Some(ACTION_VIEW), None, Some("https://youtu.be/dQw4w9WgXcQ")).unwrap();
+        assert_eq!(from_send.dedupe_key(), from_view.dedupe_key());
+    }
 }

@@ -209,6 +209,86 @@ pub fn parse_fps(quality: &str) -> i32 {
     }
 }
 
+/// Chromecast audio pick: keep the current identity when an AAC rendition of
+/// it exists; otherwise any AAC (default receivers cannot decode Opus); only
+/// fall back to a non-AAC format when the pool has no AAC at all. Port of
+/// `CastAudioSelection.select`; the shell's `isAac` predicate arrives as
+/// per-format flags.
+pub fn cast_select<'a>(
+    formats: &'a [Format],
+    is_aac: &[bool],
+    preferred_key: Option<&str>,
+) -> Option<&'a Format> {
+    let dash: Vec<usize> = formats
+        .iter()
+        .enumerate()
+        .filter(|(_, format)| format.has_dash_ranges())
+        .map(|(index, _)| index)
+        .collect();
+    if dash.is_empty() {
+        return None;
+    }
+    let matching: Vec<usize> = match preferred_key {
+        Some(key) if !key.trim().is_empty() => dash
+            .iter()
+            .copied()
+            .filter(|&index| audio_track::matches(&formats[index], key))
+            .collect(),
+        _ => Vec::new(),
+    };
+    let flagged = |indexes: &[usize]| -> Vec<usize> {
+        indexes
+            .iter()
+            .copied()
+            .filter(|&index| is_aac.get(index).copied().unwrap_or(false))
+            .collect()
+    };
+    let aac_matching = flagged(&matching);
+    let aac_all = flagged(&dash);
+    // Mirrors `selectAudio` on a pre-filtered subset: originals first, then
+    // defaults, then the subset itself; highest bitrate wins (first on ties,
+    // like Kotlin's maxByOrNull).
+    let pick = |indexes: &[usize]| -> Option<usize> {
+        if indexes.is_empty() {
+            return None;
+        }
+        let originals: Vec<usize> = indexes
+            .iter()
+            .copied()
+            .filter(|&index| audio_track::is_original(&formats[index]))
+            .collect();
+        let defaults: Vec<usize> = indexes
+            .iter()
+            .copied()
+            .filter(|&index| {
+                formats[index]
+                    .audio_track_type
+                    .as_deref()
+                    .map_or(false, |kind| kind.eq_ignore_ascii_case("default"))
+            })
+            .collect();
+        let pool: &[usize] = if !originals.is_empty() {
+            &originals
+        } else if !defaults.is_empty() {
+            &defaults
+        } else {
+            indexes
+        };
+        let mut best = pool[0];
+        for &index in &pool[1..] {
+            if formats[index].bitrate > formats[best].bitrate {
+                best = index;
+            }
+        }
+        Some(best)
+    };
+    pick(&aac_matching)
+        .or_else(|| pick(&aac_all))
+        .or_else(|| pick(&matching))
+        .or_else(|| pick(&dash))
+        .map(|index| &formats[index])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -343,5 +423,130 @@ mod tests {
         assert_eq!(parse_fps("720p60"), 60);
         assert_eq!(parse_fps("720p"), 0);
         assert_eq!(parse_fps("720"), 0);
+    }
+
+    #[test]
+    fn select_video_nearest_up_and_fps_fallbacks() {
+        // All above target: smallest step up.
+        let formats = vec![video(1080, 30, "avc", 100), video(720, 30, "avc", 100)];
+        assert_eq!(select_video(&formats, Some("360p")).unwrap().height, 720);
+        // Missing target fps keeps the resolution, uses available fps.
+        let formats = vec![video(720, 30, "avc", 100), video(480, 60, "avc", 100)];
+        let picked = select_video(&formats, Some("720p60")).unwrap();
+        assert_eq!((picked.height, picked.fps), (720, 30));
+        // Fallback step-up takes the highest fps at the smallest height.
+        let formats = vec![
+            video(1080, 30, "avc", 100),
+            video(720, 30, "avc", 100),
+            video(720, 60, "avc", 100),
+        ];
+        let picked = select_video(&formats, Some("360p")).unwrap();
+        assert_eq!((picked.height, picked.fps), (720, 60));
+        // Nearest lower height beats a higher one.
+        let formats = vec![
+            video(1080, 30, "avc", 100),
+            video(480, 30, "avc", 100),
+            video(360, 30, "avc", 100),
+        ];
+        assert_eq!(select_video(&formats, Some("720p")).unwrap().height, 480);
+    }
+
+    #[test]
+    fn prefer_playable_pot_pool_and_vr_last_resort() {
+        let make = |height: i32, client: &str, pot: bool| {
+            let mut format = video(height, 30, "avc", 100);
+            format.url = if pot {
+                format!("https://gv/v?c={client}&pot=xyz")
+            } else {
+                format!("https://gv/v?c={client}")
+            };
+            format
+        };
+        let formats = vec![
+            make(2160, "ANDROID_VR", false),
+            make(1080, "WEB", true),
+            make(720, "TVHTML5", false),
+        ];
+        let pool = prefer_playable(&formats, |_| true, false);
+        assert_eq!(pool.len(), 1);
+        assert_eq!(streaming_client(&pool[0].url), Some("WEB"));
+
+        let formats = vec![make(2160, "ANDROID_VR", false), make(720, "TVHTML5", false)];
+        let pool = prefer_playable(&formats, |_| true, false);
+        assert_eq!(pool.len(), 1);
+        assert_eq!(streaming_client(&pool[0].url), Some("TVHTML5"));
+
+        let formats = vec![make(2160, "ANDROID_VR", false)];
+        assert!(prefer_playable(&formats, |_| true, false).is_empty());
+        assert_eq!(prefer_playable(&formats, |_| true, true).len(), 1);
+
+        // allowAndroidVr must not reintroduce undecodable streams.
+        let mut av1 = video(1080, 30, "av01.0.09M.08", 100);
+        av1.url = "https://gv/videoplayback?id=a&c=WEB".to_string();
+        let formats = vec![make(2160, "ANDROID_VR", false), av1];
+        let pool = prefer_playable(&formats, |f| f.codec.as_deref() == Some("avc"), true);
+        assert_eq!(pool.len(), 1);
+        assert_eq!(streaming_client(&pool[0].url), Some("ANDROID_VR"));
+    }
+
+    #[test]
+    fn audio_identity_chain() {
+        let mut original = video(0, 0, "mp4a.40.2", 128_000);
+        original.url = "https://gv/videoplayback?c=VISIONOS".to_string();
+        original.audio_only = true;
+        original.video_only = false;
+        original.audio_track_id = Some("en.0".to_string());
+        original.audio_locale = Some("en".to_string());
+        original.audio_track_original = true;
+        let mut dub = video(0, 0, "mp4a.40.2", 256_000);
+        dub.url = "https://gv/videoplayback?c=WEB&pot=token".to_string();
+        dub.audio_only = true;
+        dub.video_only = false;
+        dub.audio_track_id = Some("es.1".to_string());
+        dub.audio_locale = Some("es".to_string());
+        let formats = vec![original, dub];
+        let picked = select_audio(&formats, None).unwrap();
+        assert_eq!(picked.audio_track_id.as_deref(), Some("en.0"));
+        let picked = select_audio(&formats, Some("id:es.1")).unwrap();
+        assert_eq!(picked.audio_track_id.as_deref(), Some("es.1"));
+        assert!(audio_candidates(&formats, Some("id:missing")).is_empty());
+    }
+
+    #[test]
+    fn cast_select_rules() {
+        let dash_audio = |url: &str, codec: &str, bitrate: i32, locale: &str, track: &str| {
+            let mut format = video(0, 0, codec, bitrate);
+            format.url = url.to_string();
+            format.audio_only = true;
+            format.video_only = false;
+            format.audio_locale = Some(locale.to_string());
+            format.audio_track_id = Some(track.to_string());
+            format.init_start = 0;
+            format.init_end = 10;
+            format.index_start = 11;
+            format.index_end = 200;
+            format
+        };
+        // AAC of the same identity beats a higher-bitrate Opus.
+        let formats = vec![
+            dash_audio("opus", "opus", 160_000, "en", "en.0"),
+            dash_audio("aac", "mp4a.40.2", 128_000, "en", "en.0"),
+        ];
+        let picked = cast_select(&formats, &[false, true], Some("id:en.0")).unwrap();
+        assert_eq!(picked.url, "aac");
+        // Any AAC beats Opus, even when the identity has none.
+        let formats = vec![
+            dash_audio("opus-en", "opus", 160_000, "en", "en.0"),
+            dash_audio("aac-es", "mp4a.40.2", 128_000, "es", "es.0"),
+        ];
+        let picked = cast_select(&formats, &[false, true], Some("id:en.0")).unwrap();
+        assert_eq!(picked.url, "aac-es");
+        // An Opus-only pool may return Opus.
+        let picked = cast_select(&formats[..1], &[false], Some("id:en.0")).unwrap();
+        assert_eq!(picked.url, "opus-en");
+        // A pool without DASH ranges returns nothing.
+        let mut nodash = dash_audio("x", "mp4a", 128_000, "en", "en.0");
+        nodash.init_start = -1;
+        assert!(cast_select(&[nodash], &[true], Some("en")).is_none());
     }
 }

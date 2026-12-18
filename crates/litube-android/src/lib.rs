@@ -4,7 +4,7 @@
 //! now lives in `litube-extractor`. Empty string means "no value", matching
 //! the Kotlin wrapper's null handling.
 
-use jni::objects::{JBooleanArray, JLongArray, JObject, JObjectArray, JString};
+use jni::objects::{JBooleanArray, JIntArray, JLongArray, JObject, JObjectArray, JString};
 use jni::sys::jboolean;
 use jni::JNIEnv;
 
@@ -430,4 +430,813 @@ pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeRefusedClien
     let identity = read_string(&mut env, &identity);
     let names = adaptive_order().refused_for(&video_id, &identity, now_ms);
     string_array(&mut env, &names)
+}
+
+// --- Format selection, subtitles, downloader pure objects ---
+// The shell flattens its value objects into tab-joined rows / parallel
+// arrays in ONE call per operation (never per item or per tick); indexes
+// come back so the shell can map to its own objects. -1 / empty = no pick.
+
+fn read_int_array(env: &mut JNIEnv, value: &JIntArray) -> Vec<i32> {
+    let len = env.get_array_length(value).unwrap_or(0);
+    if len <= 0 {
+        return Vec::new();
+    }
+    let mut buf = vec![0i32; len as usize];
+    if env.get_int_array_region(value, 0, &mut buf).is_err() {
+        return Vec::new();
+    }
+    buf
+}
+
+fn read_bool_array(env: &mut JNIEnv, value: &JBooleanArray) -> Vec<bool> {
+    let len = env.get_array_length(value).unwrap_or(0);
+    if len <= 0 {
+        return Vec::new();
+    }
+    let mut buf = vec![0 as jboolean; len as usize];
+    if env.get_boolean_array_region(value, 0, &mut buf).is_err() {
+        return Vec::new();
+    }
+    buf.iter().map(|&value| value != 0).collect()
+}
+
+fn read_string_array(env: &mut JNIEnv, value: &JObjectArray) -> Vec<String> {
+    let len = env.get_array_length(value).unwrap_or(0).max(0) as usize;
+    let mut out = Vec::with_capacity(len);
+    for index in 0..len {
+        let text = match env.get_object_array_element(value, index as i32) {
+            Ok(object) => {
+                let text = JString::from(object);
+                read_string(env, &text)
+            }
+            Err(_) => String::new(),
+        };
+        out.push(text);
+    }
+    out
+}
+
+fn int_array(env: &mut JNIEnv, values: &[i32]) -> JIntArray {
+    match env.new_int_array(values.len() as i32) {
+        Ok(array) => {
+            let _ = env.set_int_array_region(&array, 0, values);
+            array
+        }
+        Err(_) => JIntArray::default(),
+    }
+}
+
+/// One tab-joined row per Kotlin `Format` (see the shell's row builder):
+/// url, codec, height, fps, bitrate, audioTrackType, audioLocale,
+/// audioTrackId, audioTrackName, audioTrackOriginal, videoOnly, audioOnly,
+/// hasRequestPlan, initStart, initEnd, indexStart, indexEnd.
+fn parse_format_rows(rows: &[String]) -> Vec<litube_extractor::model::Format> {
+    rows.iter()
+        .map(|row| {
+            let fields: Vec<&str> = row.split('\t').collect();
+            let get = |index: usize| fields.get(index).copied().unwrap_or("");
+            let num = |index: usize| get(index).parse::<i32>().unwrap_or(0);
+            let flag = |index: usize| get(index) == "1";
+            let opt = |index: usize| {
+                let value = get(index);
+                if value.is_empty() {
+                    None
+                } else {
+                    Some(value.to_string())
+                }
+            };
+            litube_extractor::model::Format {
+                url: get(0).to_string(),
+                codec: opt(1),
+                height: num(2),
+                fps: num(3),
+                bitrate: num(4),
+                audio_track_type: opt(5),
+                audio_locale: opt(6),
+                audio_track_id: opt(7),
+                audio_track_name: opt(8),
+                audio_track_original: flag(9),
+                video_only: flag(10),
+                audio_only: flag(11),
+                has_request_plan: flag(12),
+                init_start: num(13),
+                init_end: num(14),
+                index_start: num(15),
+                index_end: num(16),
+                ..litube_extractor::model::Format::new("")
+            }
+        })
+        .collect()
+}
+
+fn picked_index(
+    formats: &[litube_extractor::model::Format],
+    picked: &litube_extractor::model::Format,
+) -> i32 {
+    formats
+        .iter()
+        .position(|format| std::ptr::eq(format, picked))
+        .map(|index| index as i32)
+        .unwrap_or(-1)
+}
+
+fn picked_indexes(
+    formats: &[litube_extractor::model::Format],
+    picked: &[&litube_extractor::model::Format],
+) -> Vec<i32> {
+    picked
+        .iter()
+        .filter_map(|candidate| {
+            formats
+                .iter()
+                .position(|format| std::ptr::eq(format, *candidate))
+                .map(|index| index as i32)
+        })
+        .collect()
+}
+
+fn optional_text(value: &str) -> Option<&str> {
+    if value.is_empty() {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeCodecPriority<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    codec: JString<'local>,
+) -> i32 {
+    let codec = read_string(&mut env, &codec);
+    litube_player::selection::codec_priority(optional_text(&codec))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeParseHeight<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    quality: JString<'local>,
+) -> i32 {
+    let quality = read_string(&mut env, &quality);
+    litube_player::selection::parse_height(&quality)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeParseFps<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    quality: JString<'local>,
+) -> i32 {
+    let quality = read_string(&mut env, &quality);
+    litube_player::selection::parse_fps(&quality)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeStreamingClient<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    url: JString<'local>,
+) -> JString<'local> {
+    let url = read_string(&mut env, &url);
+    let client = litube_player::selection::streaming_client(&url).unwrap_or("");
+    env.new_string(client).unwrap()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeHasPoTokenUrl<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    url: JString<'local>,
+) -> jboolean {
+    let url = read_string(&mut env, &url);
+    let format = litube_extractor::model::Format::new(&url);
+    litube_player::selection::has_po_token(&format) as jboolean
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeIsBetterRow<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    a_row: JString<'local>,
+    b_row: JString<'local>,
+) -> jboolean {
+    let a_row = read_string(&mut env, &a_row);
+    let b_row = read_string(&mut env, &b_row);
+    let a = parse_format_rows(std::slice::from_ref(&a_row));
+    let b = parse_format_rows(std::slice::from_ref(&b_row));
+    litube_player::selection::is_better(&a[0], &b[0]) as jboolean
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeSelectVideoIndex<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    rows: JObjectArray<'local>,
+    preferred_quality: JString<'local>,
+) -> i32 {
+    let rows = read_string_array(&mut env, &rows);
+    let formats = parse_format_rows(&rows);
+    let preferred = read_string(&mut env, &preferred_quality);
+    match litube_player::selection::select_video(&formats, optional_text(&preferred)) {
+        Some(picked) => picked_index(&formats, picked),
+        None => -1,
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeSelectVideoQualityIndex<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    heights: JIntArray<'local>,
+    fpss: JIntArray<'local>,
+    preferred_quality: JString<'local>,
+) -> i32 {
+    let heights = read_int_array(&mut env, &heights);
+    let fpss = read_int_array(&mut env, &fpss);
+    let preferred = read_string(&mut env, &preferred_quality);
+    let pairs: Vec<(i32, i32)> = heights
+        .iter()
+        .zip(fpss.iter())
+        .map(|(&height, &fps)| (height, fps))
+        .collect();
+    match litube_player::selection::select_video_quality(
+        &pairs,
+        optional_text(&preferred),
+        |pair| pair.0,
+        |pair| pair.1,
+    ) {
+        Some(picked) => pairs
+            .iter()
+            .position(|pair| std::ptr::eq(pair, picked))
+            .map(|index| index as i32)
+            .unwrap_or(-1),
+        None => -1,
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeAudioCandidateIndexes<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    rows: JObjectArray<'local>,
+    preferred_key: JString<'local>,
+) -> JIntArray<'local> {
+    let rows = read_string_array(&mut env, &rows);
+    let formats = parse_format_rows(&rows);
+    let key = read_string(&mut env, &preferred_key);
+    let picked =
+        litube_player::selection::audio_candidates(&formats, optional_text(&key));
+    int_array(&mut env, &picked_indexes(&formats, &picked))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeSelectAudioIndex<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    rows: JObjectArray<'local>,
+    preferred_key: JString<'local>,
+) -> i32 {
+    let rows = read_string_array(&mut env, &rows);
+    let formats = parse_format_rows(&rows);
+    let key = read_string(&mut env, &preferred_key);
+    match litube_player::selection::select_audio(&formats, optional_text(&key)) {
+        Some(picked) => picked_index(&formats, picked),
+        None => -1,
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeFilterBestIndexes<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    rows: JObjectArray<'local>,
+) -> JIntArray<'local> {
+    let rows = read_string_array(&mut env, &rows);
+    let formats = parse_format_rows(&rows);
+    let picked = litube_player::selection::filter_best(&formats);
+    int_array(&mut env, &picked_indexes(&formats, &picked))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativePreferPlayableIndexes<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    rows: JObjectArray<'local>,
+    decodable: JBooleanArray<'local>,
+    allow_android_vr: jboolean,
+) -> JIntArray<'local> {
+    let rows = read_string_array(&mut env, &rows);
+    let formats = parse_format_rows(&rows);
+    let flags = read_bool_array(&mut env, &decodable);
+    let picked = litube_player::selection::prefer_playable(
+        &formats,
+        |format| {
+            formats
+                .iter()
+                .position(|candidate| std::ptr::eq(candidate, format))
+                .map_or(false, |index| flags.get(index).copied().unwrap_or(false))
+        },
+        allow_android_vr != 0,
+    );
+    int_array(&mut env, &picked_indexes(&formats, &picked))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeCastSelectIndex<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    rows: JObjectArray<'local>,
+    is_aac: JBooleanArray<'local>,
+    preferred_key: JString<'local>,
+) -> i32 {
+    let rows = read_string_array(&mut env, &rows);
+    let formats = parse_format_rows(&rows);
+    let flags = read_bool_array(&mut env, &is_aac);
+    let key = read_string(&mut env, &preferred_key);
+    match litube_player::selection::cast_select(&formats, &flags, optional_text(&key)) {
+        Some(picked) => picked_index(&formats, picked),
+        None => -1,
+    }
+}
+
+fn parse_subtitles(
+    languages: &[String],
+    autos: &[bool],
+) -> Vec<litube_extractor::model::Subtitle> {
+    languages
+        .iter()
+        .enumerate()
+        .map(|(index, language)| litube_extractor::model::Subtitle {
+            language_code: language.clone(),
+            auto_generated: autos.get(index).copied().unwrap_or(false),
+            ..litube_extractor::model::Subtitle::default()
+        })
+        .collect()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeSubtitleKey<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    language: JString<'local>,
+    auto_generated: jboolean,
+) -> JString<'local> {
+    let language = read_string(&mut env, &language);
+    let key = litube_player::subtitle_selection::key(&language, auto_generated != 0);
+    env.new_string(key).unwrap()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeSubtitleLanguageOf<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    track_key: JString<'local>,
+) -> JString<'local> {
+    let track_key = read_string(&mut env, &track_key);
+    let language = litube_player::subtitle_selection::language_of(&track_key);
+    env.new_string(language).unwrap()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeSubtitleAutoGenerated<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    track_key: JString<'local>,
+) -> i32 {
+    let track_key = read_string(&mut env, &track_key);
+    match litube_player::subtitle_selection::auto_generated(&track_key) {
+        Some(true) => 1,
+        Some(false) => 0,
+        None => -1,
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeSubtitleSelectIndex<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    languages: JObjectArray<'local>,
+    autos: JBooleanArray<'local>,
+    track_key: JString<'local>,
+) -> i32 {
+    let languages = read_string_array(&mut env, &languages);
+    let autos = read_bool_array(&mut env, &autos);
+    let subtitles = parse_subtitles(&languages, &autos);
+    let key = read_string(&mut env, &track_key);
+    match litube_player::subtitle_selection::select(&subtitles, optional_text(&key)) {
+        Some(picked) => subtitles
+            .iter()
+            .position(|subtitle| std::ptr::eq(subtitle, picked))
+            .map(|index| index as i32)
+            .unwrap_or(-1),
+        None => -1,
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeSubtitleMigrate<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    preferred: JString<'local>,
+    languages: JObjectArray<'local>,
+    autos: JBooleanArray<'local>,
+) -> JString<'local> {
+    let preferred = read_string(&mut env, &preferred);
+    let languages = read_string_array(&mut env, &languages);
+    let autos = read_bool_array(&mut env, &autos);
+    let subtitles = parse_subtitles(&languages, &autos);
+    let migrated =
+        litube_player::subtitle_selection::migrate(optional_text(&preferred), &subtitles)
+            .unwrap_or_default();
+    env.new_string(migrated).unwrap()
+}
+
+// Downloader enum ordinals mirror the Kotlin declaration order exactly
+// (DownloadPhase, DownloadStatus, CompletionKind, FileAvailability,
+// BackgroundDecision were verified variant-for-variant).
+
+fn phase_from(ordinal: i32) -> litube_downloader::model::DownloadPhase {
+    use litube_downloader::model::DownloadPhase::*;
+    match ordinal {
+        0 => Resolve,
+        1 => Transfer,
+        2 => WaitingProcess,
+        3 => MergeVerify,
+        4 => Save,
+        5 => Complete,
+        _ => Resolve,
+    }
+}
+
+fn status_from(ordinal: i32) -> litube_downloader::model::DownloadStatus {
+    use litube_downloader::model::DownloadStatus::*;
+    match ordinal {
+        0 => Queued,
+        1 => Running,
+        2 => Pausing,
+        3 => Paused,
+        4 => WaitingNetwork,
+        5 => WaitingSystem,
+        6 => Failed,
+        7 => Cancelled,
+        _ => Queued,
+    }
+}
+
+fn completion_from(ordinal: i32) -> litube_downloader::model::CompletionKind {
+    use litube_downloader::model::CompletionKind::*;
+    match ordinal {
+        0 => None,
+        1 => Partial,
+        2 => Full,
+        _ => None,
+    }
+}
+
+fn availability_from(ordinal: i32) -> litube_downloader::model::FileAvailability {
+    use litube_downloader::model::FileAvailability::*;
+    match ordinal {
+        0 => Exists,
+        1 => Missing,
+        2 => Inaccessible,
+        _ => Exists,
+    }
+}
+
+fn task_view(
+    status_ordinal: i32,
+    phase_ordinal: i32,
+    completion_ordinal: i32,
+    user_paused: bool,
+    user_cancelled: bool,
+    generation: i64,
+) -> litube_downloader::model::TaskView {
+    litube_downloader::model::TaskView {
+        phase: phase_from(phase_ordinal),
+        status: status_from(status_ordinal),
+        completion: completion_from(completion_ordinal),
+        execution_generation: generation,
+        user_paused,
+        user_cancelled,
+    }
+}
+
+fn asset_views(
+    published: &[bool],
+    failed: &[bool],
+    availability_ordinals: Option<&[i32]>,
+) -> Vec<litube_downloader::model::AssetView> {
+    published
+        .iter()
+        .enumerate()
+        .map(|(index, &is_published)| litube_downloader::model::AssetView {
+            published: is_published,
+            failed: failed.get(index).copied().unwrap_or(false),
+            file_availability: availability_ordinals.map_or(
+                litube_downloader::model::FileAvailability::Exists,
+                |ordinals| availability_from(ordinals.get(index).copied().unwrap_or(0)),
+            ),
+        })
+        .collect()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeAcceptBackground<'local>(
+    _env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    generation: i64,
+    task_generation: i64,
+    user_cancelled: jboolean,
+    user_paused: jboolean,
+    status_ordinal: i32,
+    phase_ordinal: i32,
+    completion_ordinal: i32,
+    incoming_ordinal: i32,
+) -> i32 {
+    let task = task_view(
+        status_ordinal,
+        phase_ordinal,
+        completion_ordinal,
+        user_paused != 0,
+        user_cancelled != 0,
+        task_generation,
+    );
+    litube_downloader::state_machine::accept_background(
+        &task,
+        generation,
+        status_from(incoming_ordinal),
+    ) as i32
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeCompletionOf<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    published: JBooleanArray<'local>,
+) -> i32 {
+    let published = read_bool_array(&mut env, &published);
+    let assets = asset_views(&published, &[], None);
+    litube_downloader::state_machine::completion_of(&assets) as i32
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeFullyDownloaded<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    published: JBooleanArray<'local>,
+) -> jboolean {
+    let published = read_bool_array(&mut env, &published);
+    let assets = asset_views(&published, &[], None);
+    litube_downloader::state_machine::fully_downloaded(&assets) as jboolean
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeFileAvailability<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    published: JBooleanArray<'local>,
+    availability_ordinals: JIntArray<'local>,
+) -> i32 {
+    let published = read_bool_array(&mut env, &published);
+    let ordinals = read_int_array(&mut env, &availability_ordinals);
+    let assets = asset_views(&published, &[], Some(&ordinals));
+    litube_downloader::state_machine::file_availability(&assets) as i32
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeRollupPhase<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    published: JBooleanArray<'local>,
+    failed: JBooleanArray<'local>,
+    current_ordinal: i32,
+) -> i32 {
+    let published = read_bool_array(&mut env, &published);
+    let failed = read_bool_array(&mut env, &failed);
+    let assets = asset_views(&published, &failed, None);
+    litube_downloader::state_machine::rollup_phase(&assets, phase_from(current_ordinal)) as i32
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeRollupStatus<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    published: JBooleanArray<'local>,
+    failed: JBooleanArray<'local>,
+    user_cancelled: jboolean,
+    user_paused: jboolean,
+    task_status_ordinal: i32,
+) -> i32 {
+    let published = read_bool_array(&mut env, &published);
+    let failed = read_bool_array(&mut env, &failed);
+    let assets = asset_views(&published, &failed, None);
+    let task = task_view(
+        task_status_ordinal,
+        0,
+        0,
+        user_paused != 0,
+        user_cancelled != 0,
+        0,
+    );
+    litube_downloader::state_machine::rollup_status(&assets, &task) as i32
+}
+
+/// [completed, failed, cancelled, skipped, running, queued, paused, total]
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeBatchStats<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    skipped: JBooleanArray<'local>,
+    user_cancelled: JBooleanArray<'local>,
+    user_paused: JBooleanArray<'local>,
+    status_ordinals: JIntArray<'local>,
+    phase_ordinals: JIntArray<'local>,
+    completion_ordinals: JIntArray<'local>,
+) -> JIntArray<'local> {
+    let skipped = read_bool_array(&mut env, &skipped);
+    let user_cancelled = read_bool_array(&mut env, &user_cancelled);
+    let user_paused = read_bool_array(&mut env, &user_paused);
+    let status_ordinals = read_int_array(&mut env, &status_ordinals);
+    let phase_ordinals = read_int_array(&mut env, &phase_ordinals);
+    let completion_ordinals = read_int_array(&mut env, &completion_ordinals);
+    let flag = |values: &[bool], index: usize| values.get(index).copied().unwrap_or(false);
+    let ordinal = |values: &[i32], index: usize| values.get(index).copied().unwrap_or(0);
+    let tasks: Vec<litube_downloader::model::TaskView> = (0..skipped.len())
+        .map(|index| {
+            task_view(
+                ordinal(&status_ordinals, index),
+                ordinal(&phase_ordinals, index),
+                ordinal(&completion_ordinals, index),
+                flag(&user_paused, index),
+                flag(&user_cancelled, index),
+                0,
+            )
+        })
+        .collect();
+    let items: Vec<litube_downloader::batch_stats::BatchItemView> = skipped
+        .iter()
+        .enumerate()
+        .map(|(index, &is_skipped)| litube_downloader::batch_stats::BatchItemView {
+            skipped: is_skipped,
+            task: &tasks[index],
+        })
+        .collect();
+    let stats = litube_downloader::batch_stats::compute(&items);
+    int_array(
+        &mut env,
+        &[
+            stats.completed as i32,
+            stats.failed as i32,
+            stats.cancelled as i32,
+            stats.skipped as i32,
+            stats.running as i32,
+            stats.queued as i32,
+            stats.paused as i32,
+            stats.total as i32,
+        ],
+    )
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeMediaComboMatrix<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    proven_avc_aac: jboolean,
+    proven_aac_m4a: jboolean,
+) -> JObjectArray<'local> {
+    let rows: Vec<String> =
+        litube_downloader::media_combo::matrix(proven_avc_aac != 0, proven_aac_m4a != 0)
+            .into_iter()
+            .map(|entry| {
+                format!(
+                    "{}\t{}\t{}\t{}",
+                    entry.container,
+                    entry.video_mime.unwrap_or("-"),
+                    entry.audio_mime.unwrap_or("-"),
+                    entry.status == litube_downloader::media_combo::ComboStatus::Enabled
+                )
+            })
+            .collect();
+    string_array(&mut env, &rows)
+}
+
+static SHARE_ONCE: std::sync::OnceLock<std::sync::Mutex<litube_downloader::share::ShareOnce>> =
+    std::sync::OnceLock::new();
+
+fn share_once() -> &'static std::sync::Mutex<litube_downloader::share::ShareOnce> {
+    SHARE_ONCE.get_or_init(|| std::sync::Mutex::new(litube_downloader::share::ShareOnce::new()))
+}
+
+/// [kind, url, videoId|listId, dedupeKey] for "video"/"playlist"; empty
+/// array when the intent text carries no target.
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeShareParse<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    action: JString<'local>,
+    extra_text: JString<'local>,
+    data_string: JString<'local>,
+) -> JObjectArray<'local> {
+    let action = read_string(&mut env, &action);
+    let extra_text = read_string(&mut env, &extra_text);
+    let data_string = read_string(&mut env, &data_string);
+    match litube_downloader::share::parse(
+        optional_text(&action),
+        optional_text(&extra_text),
+        optional_text(&data_string),
+    ) {
+        Some(target) => {
+            let (kind, id) = match &target {
+                litube_downloader::share::DownloadShareTarget::Video { video_id, .. } => {
+                    ("video", video_id.clone())
+                }
+                litube_downloader::share::DownloadShareTarget::Playlist { list_id, .. } => {
+                    ("playlist", list_id.clone().unwrap_or_default())
+                }
+            };
+            string_array(
+                &mut env,
+                &[
+                    kind.to_string(),
+                    target.url().to_string(),
+                    id,
+                    target.dedupe_key(),
+                ],
+            )
+        }
+        None => string_array(&mut env, &[]),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeShareExtractUrl<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    candidate: JString<'local>,
+) -> JString<'local> {
+    let candidate = read_string(&mut env, &candidate);
+    let url = litube_downloader::share::extract_url(optional_text(&candidate))
+        .unwrap_or_default();
+    env.new_string(url).unwrap()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeSharePlaylistId<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    url: JString<'local>,
+) -> JString<'local> {
+    let url = read_string(&mut env, &url);
+    let id = litube_downloader::share::playlist_id(optional_text(&url)).unwrap_or_default();
+    env.new_string(id).unwrap()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeShareIsPlaylistOnly<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    url: JString<'local>,
+) -> jboolean {
+    let url = read_string(&mut env, &url);
+    litube_downloader::share::is_playlist_only(optional_text(&url)) as jboolean
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeShareSamePlaylist<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    a: JString<'local>,
+    b: JString<'local>,
+) -> jboolean {
+    let a = read_string(&mut env, &a);
+    let b = read_string(&mut env, &b);
+    litube_downloader::share::same_playlist(optional_text(&a), optional_text(&b)) as jboolean
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeShareOnceConsume<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    key: JString<'local>,
+    now_ms: i64,
+) -> jboolean {
+    let key = read_string(&mut env, &key);
+    let consumed = share_once()
+        .lock()
+        .map(|mut guard| guard.consume(&key, now_ms))
+        .unwrap_or(false);
+    consumed as jboolean
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeShareOnceReset<'local>(
+    _env: JNIEnv<'local>,
+    _this: JObject<'local>,
+) {
+    if let Ok(mut guard) = share_once().lock() {
+        guard.reset();
+    }
 }

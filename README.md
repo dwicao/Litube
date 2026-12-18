@@ -40,17 +40,18 @@ in `crates/` unless noted):
   `core` (URL/page policy), `extractor` (video IDs, start positions,
   stream-client lookup, adaptive client order, session-config scalar
   fields), `player` (SponsorBlock parsing and the skip state machine with
-  boundary-gated ticks), `navigation` (content-link kinds), and the
+  boundary-gated ticks, stream/audio/subtitle/cast selection),
+  `downloader` (phase/status state machine by enum ordinal, batch
+  counters, share-intent parsing plus the once-guard, mux combo matrix),
+  `navigation` (content-link kinds), and the
   hide-shorts filtering used by `home`, `channel`, `search`, `subscriptions`
   and `ui`. `extension` preference keys/defaults are mirrored in
   `litube-domains`.
 - **Ported, not yet wired**: the remaining pure logic in `litube-downloader`
-  (state machine, share/media combos, settings), `litube-cast` (sidx and
-  protocol types), `litube-diagnostics` (watchdog/events), the per-feature
-  rules in `litube-domains`, and `litube-player` stream/track selection.
-  Their Kotlin counterparts still run; wiring proceeds where a clean batch
-  seam exists (selection works on `youtubeapi` format objects owned by the
-  external library, so it stays shell-side for now).
+  (settings constants, snapshot guard), `litube-cast` (sidx and protocol
+  types), `litube-diagnostics` (watchdog/events), and the per-feature rules
+  in `litube-domains` beyond hide-shorts. Their Kotlin counterparts still
+  run; wiring proceeds where a clean batch seam exists.
 - **Shell-only by necessity**: `di` (Koin wiring), `feedback` (one Compose
   sheet), all `presentation/` Compose UI and ViewModels, Media3 engine glue,
   WorkManager/notifications/SAF, NSD cast discovery and the NanoHTTPD proxy,

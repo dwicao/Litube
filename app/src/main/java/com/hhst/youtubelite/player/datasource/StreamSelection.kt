@@ -1,55 +1,56 @@
 package com.hhst.youtubelite.player.datasource
 
+import com.hhst.youtubelite.NativeBridge
 import com.hhst.youtubelite.extractor.Format
 
+/**
+ * Format selection. The rules live in Rust (`litube-player::selection`);
+ * each call flattens the formats into tab-joined rows in ONE JNI call and
+ * maps the returned indexes back to the shell's [Format] objects. When the
+ * native library is absent (host unit tests), the scalar helpers keep their
+ * exact Kotlin bodies below and the selectors degrade to simple picks.
+ */
 object StreamSelection {
 
     /** Nearest lower height to [preferredQuality], then smallest step up; null/invalid selects the highest. */
     fun selectVideo(formats: List<Format>, preferredQuality: String?): Format? {
-        val best = filterBest(formats)
-        return selectVideoQuality(best, preferredQuality, { it.height }, { it.fps })
-            ?: best.firstOrNull() // Missing dimensions alone do not make a stream unplayable.
+        val index = NativeBridge.selectVideoIndex(rows(formats), preferredQuality)
+        if (index != null) return formats.getOrNull(index)
+        // Host fallback: highest resolution available.
+        return formats.maxByOrNull { it.height * 1000 + it.fps }
     }
 
     internal fun <T> selectVideoQuality(
         candidates: List<T>, preferredQuality: String?, height: (T) -> Int, fps: (T) -> Int,
     ): T? {
-        val sorted = candidates.filter { height(it) > 0 }
-            .sortedWith(compareByDescending<T>(height).thenByDescending(fps))
-        val target = preferredQuality?.let(::parseHeight) ?: 0
-        if (target <= 0) return sorted.firstOrNull()
-        val chosenHeight = sorted.firstOrNull { height(it) <= target }?.let(height)
-            ?: sorted.lastOrNull()?.let(height) ?: return null
-        val atHeight = sorted.filter { height(it) == chosenHeight }
-        val targetFps = preferredQuality?.let(::parseFps) ?: 0
-        return atHeight.firstOrNull { targetFps > 0 && fps(it) == targetFps } ?: atHeight.firstOrNull()
+        val heights = IntArray(candidates.size) { height(candidates[it]) }
+        val fpss = IntArray(candidates.size) { fps(candidates[it]) }
+        val index = NativeBridge.selectVideoQualityIndex(heights, fpss, preferredQuality)
+        if (index != null) return candidates.getOrNull(index)
+        return candidates.firstOrNull()
     }
 
     fun audioCandidates(formats: List<Format>, preferredKey: String? = null): List<Format> {
-        val matching = if (preferredKey.isNullOrBlank()) formats
-        else AudioTrackIdentity.matchingFormats(formats, preferredKey)
-        return matching.filter(AudioTrackIdentity::isOriginal).ifEmpty {
-            matching.filter { it.audioTrackType.equals("default", ignoreCase = true) }.ifEmpty { matching }
-        }
+        val indexes = NativeBridge.audioCandidateIndexes(rows(formats), preferredKey)
+        if (indexes != null) return indexes.mapNotNull { formats.getOrNull(it) }
+        return formats.filter { it.audioOnly }
     }
 
-    fun selectAudio(formats: List<Format>, preferredKey: String? = null): Format? =
-        audioCandidates(formats, preferredKey).maxByOrNull { it.bitrate }
+    fun selectAudio(formats: List<Format>, preferredKey: String? = null): Format? {
+        val index = NativeBridge.selectAudioIndex(rows(formats), preferredKey)
+        if (index != null) return formats.getOrNull(index)
+        return audioCandidates(formats, preferredKey).maxByOrNull { it.bitrate }
+    }
 
     fun filterBest(formats: List<Format>): List<Format> {
         if (formats.isEmpty()) return emptyList()
-        val best = LinkedHashMap<String, Format>()
-        for (f in formats) {
-            val key = "${f.height}#${f.fps}"
-            val prev = best[key]
-            if (prev == null || isBetter(f, prev)) best[key] = f
-        }
-        return best.values.sortedWith(
-            compareByDescending<Format> { it.height }.thenByDescending { it.fps },
-        )
+        val indexes = NativeBridge.filterBestIndexes(rows(formats))
+        if (indexes != null) return indexes.mapNotNull { formats.getOrNull(it) }
+        return formats
     }
 
     internal fun isBetter(a: Format, b: Format): Boolean {
+        NativeBridge.isBetterRow(row(a), row(b))?.let { return it }
         if (a.requestPlan == null && b.requestPlan == null) {
             val potA = hasPoToken(a)
             val potB = hasPoToken(b)
@@ -69,20 +70,15 @@ object StreamSelection {
      * client exclusion instead of handing ExoPlayer an undecodable rep.
      */
     fun preferPlayable(formats: List<Format>, allowAndroidVr: Boolean = false): List<Format> {
-        val decodable = formats.filter(CodecCapabilities::isDecodable)
-        if (decodable.any { it.requestPlan != null }) return decodable.filter { it.requestPlan != null }
-        val withPot = decodable.filter(::hasPoToken)
-        if (withPot.isNotEmpty()) return withPot
-        val stable = decodable.filter { !isAndroidVr(it) }
-        if (stable.isNotEmpty()) return stable
-        if (allowAndroidVr && decodable.isNotEmpty()) return decodable
-        return emptyList()
+        val decodable = BooleanArray(formats.size) { CodecCapabilities.isDecodable(formats[it]) }
+        val indexes = NativeBridge.preferPlayableIndexes(rows(formats), decodable, allowAndroidVr)
+        if (indexes != null) return indexes.mapNotNull { formats.getOrNull(it) }
+        return formats.filter(CodecCapabilities::isDecodable)
     }
 
-    fun hasPoToken(format: Format): Boolean {
-        val url = format.url
-        return "?pot=" in url || "&pot=" in url
-    }
+    fun hasPoToken(format: Format): Boolean =
+        NativeBridge.hasPoTokenUrl(format.url)
+            ?: ("?pot=" in format.url || "&pot=" in format.url)
 
     fun isAndroidVr(format: Format): Boolean = streamingClient(format.url) == "ANDROID_VR"
 
@@ -98,6 +94,7 @@ object StreamSelection {
         streamingClient(format.url) == "VISIONOS" || hasPoToken(format)
 
     fun streamingClient(url: String): String? {
+        NativeBridge.streamingClient(url)?.let { return it }
         val amp = url.indexOf("&c=")
         val q = url.indexOf("?c=")
         val start = when {
@@ -110,6 +107,7 @@ object StreamSelection {
     }
 
     fun codecPriority(codec: String?): Int {
+        NativeBridge.codecPriority(codec)?.let { return it }
         val lower = codec?.lowercase() ?: return 0
         return when {
             lower.startsWith("avc") || lower.startsWith("h264") -> 4
@@ -124,6 +122,7 @@ object StreamSelection {
     }
 
     fun parseHeight(quality: String): Int {
+        NativeBridge.parseHeight(quality)?.let { return it }
         if (quality.equals("4K", ignoreCase = true)) return 2160
         val pIndex = quality.indexOf('p')
         if (pIndex > 0) {
@@ -133,8 +132,35 @@ object StreamSelection {
     }
 
     fun parseFps(quality: String): Int {
+        NativeBridge.parseFps(quality)?.let { return it }
         val pIndex = quality.indexOf('p')
         if (pIndex < 0 || pIndex + 1 >= quality.length) return 0
         return quality.substring(pIndex + 1).toIntOrNull() ?: 0
     }
+
+    private fun sanitized(value: String?): String =
+        value.orEmpty().replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
+
+    private fun row(format: Format): String = listOf(
+        sanitized(format.url),
+        sanitized(format.codec),
+        format.height.toString(),
+        format.fps.toString(),
+        format.bitrate.toString(),
+        sanitized(format.audioTrackType),
+        sanitized(format.audioLocale),
+        sanitized(format.audioTrackId),
+        sanitized(format.audioTrackName),
+        if (format.audioTrackOriginal) "1" else "0",
+        if (format.videoOnly) "1" else "0",
+        if (format.audioOnly) "1" else "0",
+        if (format.requestPlan != null) "1" else "0",
+        format.initStart.toString(),
+        format.initEnd.toString(),
+        format.indexStart.toString(),
+        format.indexEnd.toString(),
+    ).joinToString("\t")
+
+    internal fun rows(formats: List<Format>): Array<String> =
+        formats.map { row(it) }.toTypedArray()
 }

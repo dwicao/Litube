@@ -3,10 +3,13 @@
 package com.hhst.youtubelite.downloader.core
 
 import androidx.media3.common.MimeTypes
+import com.hhst.youtubelite.NativeBridge
 
 /**
  * Media3 MP4/M4A combo matrix for the downloader mux path.
  * ENABLED = muxable and proven extract/remux; GATED = muxer claims support but unproven.
+ * The matrix lives in Rust (`litube-downloader::media_combo`); rows arrive
+ * as "container<TAB>videoMime|->TAB>audioMime|->TAB>enabled".
  */
 object MediaCombo {
 
@@ -19,21 +22,36 @@ object MediaCombo {
         val status: Status,
     )
 
-    fun matrix(provenAvcAac: Boolean, provenAacM4a: Boolean): List<Entry> = listOf(
-        // Minimum acceptance combo (itag 18 / 137+140).
-        Entry("MP4", MimeTypes.VIDEO_H264, MimeTypes.AUDIO_AAC,
-            if (provenAvcAac) Status.ENABLED else Status.GATED),
-        // Audio-only m4a via Mp4Muxer AAC track.
-        Entry("M4A", null, MimeTypes.AUDIO_AAC,
-            if (provenAacM4a) Status.ENABLED else Status.GATED),
-        Entry("MP4", MimeTypes.VIDEO_H265, MimeTypes.AUDIO_AAC, Status.GATED),
-        // VP9 is usually WEBM, not MP4.
-        Entry("MP4", MimeTypes.VIDEO_VP9, MimeTypes.AUDIO_AAC, Status.GATED),
-        // Playback still hardware-gated.
-        Entry("MP4", MimeTypes.VIDEO_AV1, MimeTypes.AUDIO_AAC, Status.GATED),
-        // Not an adaptive download target.
-        Entry("MP4", MimeTypes.VIDEO_DOLBY_VISION, MimeTypes.AUDIO_AAC, Status.GATED),
-        // Opus is typically WEBM audio.
-        Entry("MP4", MimeTypes.VIDEO_H264, MimeTypes.AUDIO_OPUS, Status.GATED),
-    )
+    fun matrix(provenAvcAac: Boolean, provenAacM4a: Boolean): List<Entry> {
+        val rows = NativeBridge.mediaComboRows(provenAvcAac, provenAacM4a)
+        if (rows != null) {
+            return rows.mapNotNull { row ->
+                val parts = row.split('\t')
+                if (parts.size != 4) return@mapNotNull null
+                Entry(
+                    container = parts[0],
+                    videoMime = parts[1].takeIf { it != "-" },
+                    audioMime = parts[2].takeIf { it != "-" },
+                    status = if (parts[3] == "true") Status.ENABLED else Status.GATED,
+                )
+            }
+        }
+        return listOf(
+            // Minimum acceptance combo (itag 18 / 137+140).
+            Entry("MP4", MimeTypes.VIDEO_H264, MimeTypes.AUDIO_AAC,
+                if (provenAvcAac) Status.ENABLED else Status.GATED),
+            // Audio-only m4a via Mp4Muxer AAC track.
+            Entry("M4A", null, MimeTypes.AUDIO_AAC,
+                if (provenAacM4a) Status.ENABLED else Status.GATED),
+            Entry("MP4", MimeTypes.VIDEO_H265, MimeTypes.AUDIO_AAC, Status.GATED),
+            // VP9 is usually WEBM, not MP4.
+            Entry("MP4", MimeTypes.VIDEO_VP9, MimeTypes.AUDIO_AAC, Status.GATED),
+            // Playback still hardware-gated.
+            Entry("MP4", MimeTypes.VIDEO_AV1, MimeTypes.AUDIO_AAC, Status.GATED),
+            // Not an adaptive download target.
+            Entry("MP4", MimeTypes.VIDEO_DOLBY_VISION, MimeTypes.AUDIO_AAC, Status.GATED),
+            // Opus is typically WEBM audio.
+            Entry("MP4", MimeTypes.VIDEO_H264, MimeTypes.AUDIO_OPUS, Status.GATED),
+        )
+    }
 }
