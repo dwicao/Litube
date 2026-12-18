@@ -1,0 +1,50 @@
+name: Rust
+
+on:
+  pull_request:
+  push:
+    branches: [master, rust-port]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test-coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          components: llvm-tools-preview,rustfmt,clippy
+      - name: Install cargo-llvm-cov
+        run: cargo install cargo-llvm-cov
+      - name: Format check (advisory; no local builds in this repo's workflow)
+        continue-on-error: true
+        run: cargo fmt --all --check
+      - name: Clippy (advisory)
+        continue-on-error: true
+        run: cargo clippy --workspace --all-targets
+      - name: Unit tests
+        run: cargo test --workspace
+      - name: Line coverage gate (85%)
+        run: >-
+          cargo llvm-cov
+          -p litube-core -p litube-extractor -p litube-downloader
+          -p litube-player -p litube-cast -p litube-diagnostics
+          --lcov --output-path lcov.info --fail-under-lines 85
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rust-coverage
+          path: lcov.info
+          if-no-files-found: warn

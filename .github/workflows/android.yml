@@ -26,9 +26,22 @@ jobs:
           java-version: '21'
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;26.3.11579264'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk
+      - name: Build Rust core into jniLibs (CI only; never built locally)
+        env:
+          CARGO_NDK_PLATFORM: "24"
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/26.3.11579264"
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o app/src/main/jniLibs -p litube-android build --release
+          ls -R app/src/main/jniLibs
       - name: Unit tests, Lint and application builds
         run: >-
           bash gradlew :app:testDebugUnitTest :app:lintDebug :app:lintVitalRelease :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest
@@ -193,3 +206,88 @@ jobs:
           name: android-offline-device-results
           path: device-results
           if-no-files-found: warn
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;26.3.11579264'
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk
+      - name: Build Rust core into jniLibs (CI only)
+        env:
+          CARGO_NDK_PLATFORM: "24"
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/26.3.11579264"
+          cargo ndk -t arm64-v8a -t armeabi-v7a -o app/src/main/jniLibs -p litube-android build --release
+      - name: Fetch AOSP test key (hash-pinned, never committed)
+        run: |
+          mkdir -p "$RUNNER_TEMP/aosp-testkey"
+          curl -sL 'https://android.googlesource.com/platform/build/+/refs/heads/master/target/product/security/testkey.pk8?format=TEXT' | base64 -d > "$RUNNER_TEMP/aosp-testkey/testkey.pk8"
+          curl -sL 'https://android.googlesource.com/platform/build/+/refs/heads/master/target/product/security/testkey.x509.pem?format=TEXT' | base64 -d > "$RUNNER_TEMP/aosp-testkey/testkey.x509.pem"
+          echo "495675d32e89a149d5abe191f4e9c0e218b9068714e9b53a7c91e164a0741a23  $RUNNER_TEMP/aosp-testkey/testkey.pk8" | sha256sum -c -
+          echo "a4384ba815b9499a5ce349b4e33c1755278873fe2eac150a068823f526e6dbde  $RUNNER_TEMP/aosp-testkey/testkey.x509.pem" | sha256sum -c -
+      - name: Build unsigned release APK
+        run: >-
+          bash gradlew :app:assembleRelease
+          --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
+          "-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+      - name: Align, sign with AOSP test key, verify, package
+        id: package
+        run: |
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          ZIPALIGN="$ANDROID_HOME/build-tools/36.0.0/zipalign"
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          "$ZIPALIGN" -v -p 4 "$APK" "$RUNNER_TEMP/aligned.apk"
+          VERSION="${GITHUB_REF#refs/tags/}"
+          VERSION="${VERSION#v}"
+          OUT="Litube-${VERSION}.apk"
+          "$APKSIGNER" sign --key "$RUNNER_TEMP/aosp-testkey/testkey.pk8" --cert "$RUNNER_TEMP/aosp-testkey/testkey.x509.pem" --out "$OUT" "$RUNNER_TEMP/aligned.apk"
+          "$APKSIGNER" verify --verbose --print-certs "$OUT"
+          SHA256=$(sha256sum "$OUT" | cut -d' ' -f1)
+          SIZE=$(stat -c%s "$OUT")
+          cat > update.json <<EOF
+          {
+            "version": "${VERSION}",
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/download/${GITHUB_REF#refs/tags/}/${OUT}",
+            "sha256": "${SHA256}",
+            "size": ${SIZE}
+          }
+          EOF
+          echo "apk=${OUT}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ steps.package.outputs.apk }}
+            update.json
+          body: |
+            ## Litube ${{ steps.package.outputs.version }}
+            SHA-256: `${{ steps.package.outputs.sha256 }}`
+
+            Signed with the public AOSP test key (the same key shipped in the
+            Android source tree). Anyone can produce APKs with this signature,
+            and this build cannot update an install signed with a different
+            key in place — uninstall first, settings backup/restore keeps
+            your data. Verify with: `apksigner verify --print-certs <apk>`
+          draft: false
+          prerelease: false
