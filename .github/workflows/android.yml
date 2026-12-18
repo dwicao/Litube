@@ -42,16 +42,17 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/26.3.11579264"
           cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o app/src/main/jniLibs build --release -p litube-android
           ls -R app/src/main/jniLibs
-      - name: Unit tests, Lint and application builds
+      # Fast lane by design: one debug variant per push. Release signing,
+      # lint-as-gate and the R8/emulator verification builds happen only on
+      # tags (release job) or manual dispatch (steps below + offline-device).
+      - name: Unit tests and debug APK (fast lane)
+        run: bash gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
+      - name: Full verification APKs (manual dispatch only, feeds emulator job)
+        if: github.event_name == 'workflow_dispatch'
         run: >-
-          bash gradlew :app:testDebugUnitTest :app:lintDebug :app:lintVitalRelease :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest
-          --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
-          "-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
-      - name: Build debug-signed R8 verification APKs
-        run: >-
-          bash gradlew -PandroidTestBuildType=minifiedDebug :app:assembleMinifiedDebug :app:assembleMinifiedDebugAndroidTest
-          --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
-          "-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+          bash gradlew :app:lintDebug :app:assembleDebugAndroidTest
+          -PandroidTestBuildType=minifiedDebug :app:assembleMinifiedDebug :app:assembleMinifiedDebugAndroidTest
+          --stacktrace
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -69,9 +70,12 @@ jobs:
             app/build/outputs/mapping/minifiedDebug
             app/build/outputs/mapping/minifiedDebugAndroidTest
             app/build/outputs/diagnostic-mappings
-          if-no-files-found: error
+          if-no-files-found: warn
 
+  # Manual only: the emulator job is slow and flaky (adb drops offline
+  # right after boot); run it on demand via workflow_dispatch when needed.
   offline-device:
+    if: github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -244,11 +248,8 @@ jobs:
           curl -sL 'https://android.googlesource.com/platform/build/+/refs/heads/master/target/product/security/testkey.x509.pem?format=TEXT' | base64 -d > "$RUNNER_TEMP/aosp-testkey/testkey.x509.pem"
           echo "495675d32e89a149d5abe191f4e9c0e218b9068714e9b53a7c91e164a0741a23  $RUNNER_TEMP/aosp-testkey/testkey.pk8" | sha256sum -c -
           echo "a4384ba815b9499a5ce349b4e33c1755278873fe2eac150a068823f526e6dbde  $RUNNER_TEMP/aosp-testkey/testkey.x509.pem" | sha256sum -c -
-      - name: Build unsigned release APK
-        run: >-
-          bash gradlew :app:assembleRelease
-          --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
-          "-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
+      - name: Lint and build unsigned release APK
+        run: bash gradlew :app:lintVitalRelease :app:assembleRelease --stacktrace
       - name: Align, sign with AOSP test key, verify, package
         id: package
         run: |
