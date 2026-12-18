@@ -32,7 +32,7 @@ object StreamSelection {
 
     fun audioCandidates(formats: List<Format>, preferredKey: String? = null): List<Format> {
         val indexes = NativeBridge.audioCandidateIndexes(rows(formats), preferredKey)
-        if (indexes != null) return indexes.mapNotNull { formats.getOrNull(it) }
+        if (indexes != null) return indexes.map { formats.getOrNull(it) }.filterNotNull()
         return formats.filter { it.audioOnly }
     }
 
@@ -45,7 +45,7 @@ object StreamSelection {
     fun filterBest(formats: List<Format>): List<Format> {
         if (formats.isEmpty()) return emptyList()
         val indexes = NativeBridge.filterBestIndexes(rows(formats))
-        if (indexes != null) return indexes.mapNotNull { formats.getOrNull(it) }
+        if (indexes != null) return indexes.map { formats.getOrNull(it) }.filterNotNull()
         return formats
     }
 
@@ -72,7 +72,7 @@ object StreamSelection {
     fun preferPlayable(formats: List<Format>, allowAndroidVr: Boolean = false): List<Format> {
         val decodable = BooleanArray(formats.size) { CodecCapabilities.isDecodable(formats[it]) }
         val indexes = NativeBridge.preferPlayableIndexes(rows(formats), decodable, allowAndroidVr)
-        if (indexes != null) return indexes.mapNotNull { formats.getOrNull(it) }
+        if (indexes != null) return indexes.map { formats.getOrNull(it) }.filterNotNull()
         return formats.filter(CodecCapabilities::isDecodable)
     }
 
