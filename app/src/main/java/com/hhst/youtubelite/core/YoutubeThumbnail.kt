@@ -2,6 +2,7 @@ package com.hhst.youtubelite.core
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.hhst.youtubelite.NativeBridge
 import android.content.Context
 import coil3.BitmapImage
 import coil3.ImageLoader
@@ -92,6 +93,7 @@ object YoutubeThumbnail {
     private fun cacheKey(url: String, maxDim: Int) = "$url@$maxDim"
 
     fun isAllowed(url: String): Boolean {
+        NativeBridge.thumbnailHostAllowed(url)?.let { return it }
         val uri = url.toUri()
         return uri.scheme?.equals("https", ignoreCase = true) == true &&
             // dearrow-thumb.ajay.app serves DeArrow community thumbnails only;

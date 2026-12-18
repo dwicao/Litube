@@ -4,6 +4,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.Executors
+import com.hhst.youtubelite.NativeBridge
 import com.hhst.youtubelite.diagnostics.AppLog
 import com.hhst.youtubelite.diagnostics.DiagnosticContext
 import com.hhst.youtubelite.downloader.net.DownloadRangeParser
@@ -164,6 +165,19 @@ class YoutubeMediaRequests(
     data class Window(val expectedBytes: Long, val total: Long?)
 
     fun window(response: Response, plan: MediaRequestPlan): Window {
+        NativeBridge.mediaWindowEvaluate(
+            queryRange = response.request.url.queryParameter("range"),
+            rangeHeader = response.request.header("Range"),
+            contentRange = response.header("Content-Range"),
+            bodyLength = response.body?.contentLength() ?: -1L,
+            code = response.code,
+            kindOrdinal = plan.range.ordinal,
+            chunkLimit = plan.chunkLimit,
+            resourceLength = plan.resourceLength,
+        )?.let { result ->
+            result.error?.let { throw IOException(it) }
+            return Window(result.expectedBytes, result.total)
+        }
         val query = response.request.url.queryParameter("range")
         val raw = query ?: response.request.header("Range")?.removePrefix("bytes=")
             ?: if (plan.range == MediaRange.NONE) return Window(response.body?.contentLength() ?: -1, null)

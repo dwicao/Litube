@@ -1,5 +1,7 @@
 package com.hhst.youtubelite.comments.domain
 
+import com.hhst.youtubelite.NativeBridge
+
 interface CommentActions {
     val supportedMenuActions: Set<CommentMenuAction> get() = CommentMenuAction.entries.toSet()
     suspend fun perform(request: CommentNavigationRequest): CommentMutation
@@ -9,6 +11,7 @@ interface CommentActions {
 data class CommentMutation(val comment: CommentThread? = null)
 
 internal fun adjustedCommentCount(value: String, delta: Int): String {
+    NativeBridge.adjustedCommentCount(value, delta)?.let { return it }
     if (delta == 0) return value
     val count = if (value.isBlank()) 0L else value.replace(",", "").toLongOrNull() ?: return value
     return java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format((count + delta).coerceAtLeast(0))

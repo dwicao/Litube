@@ -1,7 +1,9 @@
 package com.hhst.youtubelite.share
 
+import com.hhst.youtubelite.NativeBridge
+
 object PlaylistShare {
     private val idPattern = Regex("PL[A-Za-z0-9_-]{14,32}")
-    fun urlFor(playlistId: String): String? = playlistId.takeIf(idPattern::matches)
+    fun urlFor(playlistId: String): String? = NativeBridge.sharePlaylistUrl(playlistId) ?: playlistId.takeIf(idPattern::matches)
         ?.let { "https://www.youtube.com/playlist?list=$it" }
 }

@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.player.datasource
 
+import com.hhst.youtubelite.NativeBridge
 import com.hhst.youtubelite.extractor.Format
 import java.util.Locale
 
@@ -65,6 +66,7 @@ object AudioTrackIdentity {
     }
 
     fun key(format: Format): String {
+        NativeBridge.audioTrackKey(StreamSelection.rows(listOf(format))[0])?.let { return it }
         format.audioTrackId?.takeIf { it.isNotBlank() }?.let { return "id:$it" }
         val locale = format.audioLocale.orEmpty()
         val type = format.audioTrackType.orEmpty()
@@ -79,6 +81,7 @@ object AudioTrackIdentity {
     }
 
     fun matches(format: Format, trackKey: String): Boolean {
+        NativeBridge.audioTrackMatches(StreamSelection.rows(listOf(format))[0], trackKey)?.let { return it }
         if (trackKey.isBlank()) return false
         if (key(format) == trackKey) return true
         val locale = format.audioLocale ?: return false

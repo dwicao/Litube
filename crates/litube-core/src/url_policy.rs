@@ -223,6 +223,28 @@ pub fn should_inject(url: Option<&str>) -> bool {
     (is_youtube_host(&host) || host == "youtu.be") && host != "accounts.youtube.com"
 }
 
+/// Thumbnail-host allowlist of `YoutubeThumbnail.isAllowed`: an exact host
+/// set (not suffixes), https only, no userinfo, default port only.
+pub fn thumbnail_host_allowed(url: &str) -> bool {
+    const THUMBNAIL_HOSTS: [&str; 7] = [
+        "i.ytimg.com",
+        "i9.ytimg.com",
+        "yt3.ggpht.com",
+        "yt4.ggpht.com",
+        "yt3.googleusercontent.com",
+        "lh3.googleusercontent.com",
+        "dearrow-thumb.ajay.app",
+    ];
+    let Some(parsed) = parse_url(url) else {
+        return false;
+    };
+    let host = parsed.host.to_ascii_lowercase();
+    parsed.scheme.eq_ignore_ascii_case("https")
+        && !parsed.has_userinfo
+        && matches!(parsed.port, None | Some(443))
+        && THUMBNAIL_HOSTS.contains(&host.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -317,6 +339,20 @@ mod tests {
         assert_eq!(parsed.path, "/p");
         assert!(parse_url("https://youtube.com:bad/").is_none());
         assert!(parse_url("1https://youtube.com/").is_none());
+    }
+
+    #[test]
+    fn thumbnail_host_allowlist() {
+        assert!(thumbnail_host_allowed("https://i.ytimg.com/vi/x/hqdefault.jpg"));
+        assert!(thumbnail_host_allowed("https://yt3.ggpht.com/a.jpg"));
+        assert!(thumbnail_host_allowed("https://dearrow-thumb.ajay.app/api/x"));
+        assert!(thumbnail_host_allowed("https://I.YTIMG.COM/vi/x.jpg"));
+        assert!(!thumbnail_host_allowed("http://i.ytimg.com/vi/x.jpg"));
+        assert!(!thumbnail_host_allowed("https://i9.ytimg.com.evil.com/x.jpg"));
+        assert!(!thumbnail_host_allowed("https://evil-ytimg.com/x.jpg"));
+        assert!(!thumbnail_host_allowed("https://i.ytimg.com:8443/x.jpg"));
+        assert!(!thumbnail_host_allowed("https://user@i.ytimg.com/x.jpg"));
+        assert!(!thumbnail_host_allowed("not a url"));
     }
 }
 

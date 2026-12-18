@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.dearrow
 
+import com.hhst.youtubelite.NativeBridge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -29,7 +30,8 @@ fun rememberDeArrowTitle(videoId: String?, original: String): String {
         // The toggle may have flipped while the bucket was in flight.
         if (service.titlesEnabled.value) replaced = branding.title
     }
-    return replaced?.takeIf { it.isNotBlank() } ?: original
+    return NativeBridge.deArrowDisplayTitle(replaced, original)
+        ?: (replaced?.takeIf { it.isNotBlank() } ?: original)
 }
 
 @Composable
@@ -44,7 +46,7 @@ fun rememberDeArrowArtwork(videoId: String?, original: String): String {
         val branding = service.branding(videoId) ?: return@LaunchedEffect
         if (service.thumbnailsEnabled.value) replaced = deArrowThumbnailUrl(videoId, branding.thumbTime)
     }
-    return replaced ?: original
+    return NativeBridge.deArrowDisplayArtwork(replaced, original) ?: (replaced ?: original)
 }
 
 @Composable
@@ -65,6 +67,7 @@ fun VideoArtwork(videoId: String?, original: String, modifier: androidx.compose.
 }
 
 fun deArrowThumbnailUrl(videoId: String, thumbTime: Double?): String? {
+    NativeBridge.deArrowThumbnailUrl(videoId, thumbTime)?.let { return it }
     val time = thumbTime ?: return null
     return "https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=$videoId&time=$time"
 }

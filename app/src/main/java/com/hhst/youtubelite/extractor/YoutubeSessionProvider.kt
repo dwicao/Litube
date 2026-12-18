@@ -1,6 +1,7 @@
 package com.hhst.youtubelite.extractor
 
 import android.content.Context
+import com.hhst.youtubelite.NativeBridge
 import java.util.concurrent.Semaphore
 import java.util.concurrent.Executors
 import java.net.URI
@@ -457,6 +458,18 @@ class YoutubeSessionProvider(context: Context, private val http: OkHttpClient,
             } ?: 0
 
         internal fun parseConfig(html: String): JsonObject {
+            // The loose-JSON challenge payload stays on the Kotlin parser:
+            // when Rust cannot parse it strictly it reports the raw form,
+            // and the exact Kotlin path reproduces the tolerant behavior.
+            NativeBridge.parseConfig(html)?.let { json ->
+                if (!json.contains("\"_BG_CHALLENGE_RAW\"")) {
+                    runCatching { parseJson(json) as JsonObject }.getOrNull()?.let { return it }
+                }
+            }
+            return parseConfigKotlin(html)
+        }
+
+        private fun parseConfigKotlin(html: String): JsonObject {
             val merged = LinkedHashMap<String, JsonElement>()
             jsonObjects(html, Regex("ytcfg\\.set\\(\\s*\\{")).forEach { source ->
                 source.entries.forEach { merged[it.key] = it.value }

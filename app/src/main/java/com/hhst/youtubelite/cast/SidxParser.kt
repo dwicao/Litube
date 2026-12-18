@@ -7,6 +7,7 @@
 package com.hhst.youtubelite.cast
 
 import android.util.Log
+import com.hhst.youtubelite.NativeBridge
 import androidx.media3.common.C
 import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.common.util.UnstableApi
@@ -25,6 +26,17 @@ object SidxParser {
      * Null when no sidx box is found or the data is malformed.
      */
     fun parse(sidxData: ByteArray, dataStartOffset: Long): ChunkIndex? {
+        NativeBridge.castSidxParse(sidxData, dataStartOffset)?.let { flat ->
+            val count = flat[0].toInt()
+            if (flat.size == 1 + count * 4) {
+                return ChunkIndex(
+                    IntArray(count) { flat[1 + it].toInt() },
+                    LongArray(count) { flat[1 + count + it] },
+                    LongArray(count) { flat[1 + 2 * count + it] },
+                    LongArray(count) { flat[1 + 3 * count + it] },
+                )
+            }
+        }
         return try {
             val sidxOffset = findSidxBoxOffset(sidxData)
             if (sidxOffset < 0) {

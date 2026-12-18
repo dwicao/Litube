@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.shorts.domain
 
+import com.hhst.youtubelite.NativeBridge
 import com.hhst.youtubelite.watch.domain.VideoRating
 
 data class ShortItem(
@@ -16,16 +17,19 @@ data class ShortItem(
 
 data class ShortsPage(val items: List<ShortItem>, val nextKey: String? = null)
 
-fun ShortItem.fillFrom(detail: ShortItem): ShortItem = if (id != detail.id) this else copy(
-    title = title.ifBlank { detail.title },
-    author = author.ifBlank { detail.author },
-    channelId = channelId.ifBlank { detail.channelId },
-    artwork = artwork.ifBlank { detail.artwork },
-    views = views.ifBlank { detail.views },
-    likes = likes.ifBlank { detail.likes },
-    comments = comments.ifBlank { detail.comments },
-    avatar = avatar.ifBlank { detail.avatar },
-)
+fun ShortItem.fillFrom(detail: ShortItem): ShortItem {
+    NativeBridge.shortsFillFrom(this, detail)?.let { return it }
+    return if (id != detail.id) this else copy(
+        title = title.ifBlank { detail.title },
+        author = author.ifBlank { detail.author },
+        channelId = channelId.ifBlank { detail.channelId },
+        artwork = artwork.ifBlank { detail.artwork },
+        views = views.ifBlank { detail.views },
+        likes = likes.ifBlank { detail.likes },
+        comments = comments.ifBlank { detail.comments },
+        avatar = avatar.ifBlank { detail.avatar },
+    )
+}
 
 data class ShortDetail(
     val item: ShortItem,

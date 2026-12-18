@@ -1,6 +1,7 @@
 package com.hhst.youtubelite.gallery
 
 import android.content.Context
+import com.hhst.youtubelite.NativeBridge
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.File
@@ -16,7 +17,7 @@ object GalleryImages {
     private val http by lazy { DiagnosticNetwork.install(OkHttpClient.Builder()).followRedirects(false).followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build() }
     data class Image(val file: File, val mime: String, val extension: String, val bitmap: Bitmap)
-    fun allowed(url: String): Boolean = runCatching {
+    fun allowed(url: String): Boolean = NativeBridge.galleryAllowed(url) ?: runCatching {
         val uri = URI(url)
         val host = uri.host?.lowercase() ?: return false
         uri.scheme == "https" && uri.userInfo == null && uri.port in listOf(-1, 443) &&
@@ -26,6 +27,16 @@ object GalleryImages {
     fun clean(context: Context) {
         val dir = File(context.cacheDir, "gallery")
         val files = dir.listFiles().orEmpty().sortedBy { it.lastModified() }.toMutableList()
+        NativeBridge.galleryEvictionPlan(
+            files.map { it.name }.toTypedArray(),
+            files.map { it.lastModified() }.toLongArray(),
+            files.map { it.length() }.toLongArray(),
+            System.currentTimeMillis(),
+        )?.let { plan ->
+            val byName = files.associateBy { it.name }
+            plan.forEach { name -> byName[name]?.delete() }
+            return
+        }
         files.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000 }.forEach { it.delete(); files.remove(it) }
         var total = files.sumOf { it.length() }
         files.forEach { if (total > 64L * 1024 * 1024) { total -= it.length(); it.delete() } }
@@ -82,7 +93,9 @@ object GalleryImages {
             else -> { file.delete(); error("Unsupported image format") }
         }
         val options = BitmapFactory.Options().apply { inSampleSize = 1 }
-        while (bounds.outWidth / options.inSampleSize > 2048 || bounds.outHeight / options.inSampleSize > 2048) options.inSampleSize *= 2
+        val bridgedSample = NativeBridge.gallerySampleSize(bounds.outWidth, bounds.outHeight)
+        if (bridgedSample != null) options.inSampleSize = bridgedSample
+        else while (bounds.outWidth / options.inSampleSize > 2048 || bounds.outHeight / options.inSampleSize > 2048) options.inSampleSize *= 2
         val bitmap = BitmapFactory.decodeFile(file.path, options) ?: run { file.delete(); error("Image decode failed") }
         file.setLastModified(System.currentTimeMillis())
         return Image(file, bounds.outMimeType, extension, bitmap)

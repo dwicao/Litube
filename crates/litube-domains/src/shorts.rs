@@ -23,7 +23,7 @@ impl ShortItem {
             return self.clone();
         }
         fn fill(mine: &str, theirs: &str) -> String {
-            if mine.is_empty() { theirs.to_string() } else { mine.to_string() }
+            if mine.trim().is_empty() { theirs.to_string() } else { mine.to_string() }
         }
         ShortItem {
             id: self.id.clone(),

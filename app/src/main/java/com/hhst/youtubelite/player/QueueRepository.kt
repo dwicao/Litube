@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.player
 
+import com.hhst.youtubelite.NativeBridge
 import com.hhst.youtubelite.diagnostics.AppLog
 import com.hhst.youtubelite.core.JsonCache
 import com.hhst.youtubelite.extractor.VideoId
@@ -24,8 +25,10 @@ data class QueueOwner private constructor(val id: String) {
             if (onBehalfOfUser.isNullOrBlank()) "a:$accountId" else "a:$accountId:c:$onBehalfOfUser",
         )
 
-        fun from(signedIn: Boolean, accountId: String?, onBehalfOfUser: String?): QueueOwner =
-            if (signedIn && !accountId.isNullOrBlank()) account(accountId, onBehalfOfUser) else DEVICE
+        fun from(signedIn: Boolean, accountId: String?, onBehalfOfUser: String?): QueueOwner {
+            NativeBridge.queueOwnerId(signedIn, accountId, onBehalfOfUser)?.let { return QueueOwner(it) }
+            return if (signedIn && !accountId.isNullOrBlank()) account(accountId, onBehalfOfUser) else DEVICE
+        }
     }
 }
 
@@ -93,7 +96,9 @@ class QueueRepository(
             it.copy(title = it.title.ifBlank { it.videoId })
         } ?: return
         guarded(owner) {
-            _state.update { s ->
+            val bridged = NativeBridge.queueAdd(_state.value.items, clean, playingVideoId)
+            if (bridged != null) _state.value = _state.value.copy(items = bridged)
+            else _state.update { s ->
                 if (s.items.any { it.videoId == clean.videoId }) s
                 else s.copy(items = evictOverflow(s.items + clean, keepVideoId = playingVideoId))
             }
@@ -114,7 +119,9 @@ class QueueRepository(
         guarded(owner) {
             val playing = playingVideoId
             if (playing == clean.videoId) return@guarded
-            _state.update { s ->
+            val bridged = NativeBridge.queueAddNext(_state.value.items, clean, playing)
+            if (bridged != null) _state.value = _state.value.copy(items = bridged)
+            else _state.update { s ->
                 val without = s.items.filterNot { it.videoId == clean.videoId }
                 val after = without.indexOfFirst { it.videoId == playing }
                 val at = if (after >= 0) after + 1 else 0
@@ -130,7 +137,9 @@ class QueueRepository(
 
     fun remove(videoId: String, owner: QueueOwner? = null) {
         guarded(owner) {
-            _state.update { s -> s.copy(items = s.items.filterNot { it.videoId == videoId }) }
+            val bridged = NativeBridge.queueRemove(_state.value.items, videoId)
+            if (bridged != null) _state.value = _state.value.copy(items = bridged)
+            else _state.update { s -> s.copy(items = s.items.filterNot { it.videoId == videoId }) }
             save()
         }
     }
@@ -144,7 +153,9 @@ class QueueRepository(
 
     fun move(fromIndex: Int, toIndex: Int, owner: QueueOwner? = null) {
         guarded(owner) {
-            _state.update { s ->
+            val bridged = NativeBridge.queueMove(_state.value.items, fromIndex, toIndex)
+            if (bridged != null) _state.value = _state.value.copy(items = bridged)
+            else _state.update { s ->
                 if (fromIndex !in s.items.indices || toIndex !in s.items.indices) return@update s
                 val items = s.items.toMutableList()
                 items.add(toIndex, items.removeAt(fromIndex))
@@ -158,7 +169,9 @@ class QueueRepository(
         val clean = sanitize(item) ?: return
         guarded(owner) {
             playingVideoId = clean.videoId
-            _state.update { s ->
+            val bridged = NativeBridge.queueUpsertPlaying(_state.value.items, clean)
+            if (bridged != null) _state.value = _state.value.copy(items = bridged)
+            else _state.update { s ->
                 val items = s.items.toMutableList()
                 val existing = items.indexOfFirst { it.videoId == clean.videoId }
                 if (existing >= 0) {
@@ -196,6 +209,7 @@ class QueueRepository(
      */
     fun nextStrict(currentVideoId: String?): QueueItem? {
         val items = _state.value.items
+        NativeBridge.queueNextStrict(items, currentVideoId)?.let { return it }
         if (items.isEmpty()) return null
         val idx = items.indexOfFirst { it.videoId == currentVideoId }
         if (idx < 0) return items.first()
@@ -204,6 +218,7 @@ class QueueRepository(
 
     fun previous(currentVideoId: String?): QueueItem? {
         val items = _state.value.items
+        NativeBridge.queuePrevious(items, currentVideoId)?.let { return it }
         val idx = items.indexOfFirst { it.videoId == currentVideoId }
         return if (idx > 0) items[idx - 1] else null
     }
@@ -259,6 +274,7 @@ class QueueRepository(
      * canonical watch URL, bounded text, and an allowed thumbnail host.
      */
     private fun sanitize(item: QueueItem): QueueItem? {
+        NativeBridge.queueSanitize(item)?.let { return it }
         val id = VideoId.parse(item.url) ?: VideoId.parse(item.videoId)
             ?: return null
         return QueueItem(

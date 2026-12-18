@@ -78,7 +78,7 @@ pub struct FeedVideo {
 impl FeedVideo {
     pub fn with_missing_display_from(&self, other: &FeedVideo) -> FeedVideo {
         fn fill(mine: &str, theirs: &str) -> String {
-            if mine.is_empty() { theirs.to_string() } else { mine.to_string() }
+            if mine.trim().is_empty() { theirs.to_string() } else { mine.to_string() }
         }
         fn fill_opt(mine: &Option<String>, theirs: &Option<String>) -> Option<String> {
             mine.clone()

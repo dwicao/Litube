@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.data.media
 
+import com.hhst.youtubelite.NativeBridge
 import com.liskovsoft.youtubeapi.videoinfo.V2.HttpClient
 import com.liskovsoft.youtubeapi.videoinfo.V2.HttpRequest
 import com.liskovsoft.youtubeapi.videoinfo.V2.RequestContext
@@ -23,6 +24,7 @@ internal fun anonymousHomeContext(context: RequestContext, http: HttpClient, ver
 }
 
 internal fun anonymousVisitorCookie(headers: String, stored: String? = null): String? {
+    NativeBridge.anonymousVisitorCookie(headers, stored)?.let { return it }
     val allowed = setOf("VISITOR_INFO1_LIVE", "VISITOR_PRIVACY_METADATA", "YSC", "__Secure-ROLLOUT_TOKEN", "__Secure-YEC")
     val cookies = stored.orEmpty().split(';').mapNotNull { pair ->
         val name = pair.substringBefore('=').trim()

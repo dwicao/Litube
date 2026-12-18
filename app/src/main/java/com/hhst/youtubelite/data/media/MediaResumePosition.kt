@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.data.media
 
+import com.hhst.youtubelite.NativeBridge
 import com.liskovsoft.youtubeapi.videoinfo.V2.loadWatch
 
 /** Reads fresh account progress without reusing cached page metadata. */
@@ -16,9 +17,10 @@ class MediaResumePosition(private val client: MediaClient,
                     loadWatch(id, ctx, http = httpClient)
                 }
             else loadWatch(videoId, context, http = http)
-            page.requireValue().resumeSeconds
-                ?.takeIf { it >= 0 && it <= Long.MAX_VALUE / 1_000 }
-                ?.times(1_000)
+            page.requireValue().resumeSeconds?.let { seconds ->
+                NativeBridge.resumePositionMs(seconds)
+                    ?: seconds.takeIf { it >= 0 && it <= Long.MAX_VALUE / 1_000 }?.times(1_000)
+            }
         }
         return position.takeUnless { MediaSession.privateBrowsing() }
     }

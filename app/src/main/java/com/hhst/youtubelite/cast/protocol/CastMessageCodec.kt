@@ -2,6 +2,7 @@
 // Copyright (c) 2020-present yuliskov. See assets/licenses/newtube-MIT.txt.
 package com.hhst.youtubelite.cast.protocol
 
+import com.hhst.youtubelite.NativeBridge
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.IOException
@@ -37,6 +38,7 @@ object CastMessageCodec {
 
     /** Encode to protobuf bytes (no length prefix). */
     fun encode(message: CastMessage): ByteArray {
+        NativeBridge.castCodecEncode(message)?.let { return it }
         val out = ByteArrayOutputStream(256)
         writeVarint(out, key(FIELD_PROTOCOL_VERSION, WIRE_VARINT).toLong())
         writeVarint(out, message.protocolVersion.toLong())
@@ -76,6 +78,7 @@ object CastMessageCodec {
 
     /** Decode protobuf bytes (no length prefix). Throws [IOException] on malformed input. */
     fun decode(data: ByteArray): CastMessage {
+        NativeBridge.castCodecDecode(data)?.let { return it }
         val cursor = Cursor(data)
         var protocolVersion = 0
         var sourceId = ""

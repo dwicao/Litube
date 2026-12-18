@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.data.media
 
+import com.hhst.youtubelite.NativeBridge
 import com.hhst.youtubelite.watch.domain.SignInRequiredException
 import com.hhst.youtubelite.watch.domain.VideoActions
 import com.hhst.youtubelite.watch.domain.VideoRating
@@ -13,12 +14,18 @@ import com.liskovsoft.youtubeapi.videoinfo.V2.voteVideo
 
 class MediaVideoActions(private val client: MediaClient, private val onConfirmed: () -> Unit = {}) : VideoActions {
     override suspend fun rate(videoId: String, rating: VideoRating, previous: VideoRating) = authorized {
-        val vote = when (rating) {
-            VideoRating.Like -> VideoVote.LIKE
-            VideoRating.Dislike -> VideoVote.DISLIKE
-            VideoRating.None -> if (previous == VideoRating.Dislike) VideoVote.UNDISLIKE else VideoVote.UNLIKE
+        val vote = when (NativeBridge.voteFor(rating.ordinal, previous.ordinal)) {
+            "LIKE" -> VideoVote.LIKE
+            "DISLIKE" -> VideoVote.DISLIKE
+            "UNLIKE" -> VideoVote.UNLIKE
+            "UNDISLIKE" -> VideoVote.UNDISLIKE
+            else -> when (rating) {
+                VideoRating.Like -> VideoVote.LIKE
+                VideoRating.Dislike -> VideoVote.DISLIKE
+                VideoRating.None -> if (previous == VideoRating.Dislike) VideoVote.UNDISLIKE else VideoVote.UNLIKE
+            }
         }
-        val expected = when (rating) {
+        val expected = NativeBridge.ratingExpectedState(rating.ordinal) ?: when (rating) {
             VideoRating.Like -> "LIKE"
             VideoRating.Dislike -> "DISLIKE"
             VideoRating.None -> "INDIFFERENT"
@@ -27,7 +34,7 @@ class MediaVideoActions(private val client: MediaClient, private val onConfirmed
             write = { context, http -> DesiredStateAttempt(voteVideo(videoId, vote, context, http).requireValue(), Unit) },
             observe = { context, http ->
                 val result = loadWatch(videoId, context, http = http)
-                if (result.ok) ReadResult(DesiredStateRead(result.value?.rating?.takeIf { it in RATINGS }, Unit))
+                if (result.ok) ReadResult(DesiredStateRead(result.value?.rating?.takeIf { NativeBridge.ratingRecognized(it) ?: (it in RATINGS) }, Unit))
                 else ReadResult(error = result.error)
             }, onConfirmed = { onConfirmed() })
     }

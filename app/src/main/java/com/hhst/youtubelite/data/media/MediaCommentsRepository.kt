@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.data.media
 
+import com.hhst.youtubelite.NativeBridge
 import com.hhst.youtubelite.comments.domain.CommentActions
 import com.hhst.youtubelite.comments.domain.CommentAuthor
 import com.hhst.youtubelite.comments.domain.CommentLink
@@ -240,7 +241,8 @@ class MediaCommentsRepository @JvmOverloads constructor(private val client: Medi
     }
 
     private suspend fun rate(target: CommentTarget, id: String, rating: VideoRating, previous: VideoRating): CommentMutation {
-        val expected = when (rating) { VideoRating.Like -> "LIKE"; VideoRating.Dislike -> "DISLIKE"; VideoRating.None -> "INDIFFERENT" }
+        val expected = NativeBridge.ratingExpectedState(rating.ordinal)
+            ?: when (rating) { VideoRating.Like -> "LIKE"; VideoRating.Dislike -> "DISLIKE"; VideoRating.None -> "INDIFFERENT" }
         val targetKey = when (target) { is CommentTarget.Video -> "video:${target.id}"; is CommentTarget.Post -> "post:${target.identity.postId}" }
         var owner: SessionActions? = null
         var original: Comment? = null

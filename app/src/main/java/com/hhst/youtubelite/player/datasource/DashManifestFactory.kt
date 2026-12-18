@@ -1,6 +1,7 @@
 package com.hhst.youtubelite.player.datasource
 
 import android.net.Uri
+import com.hhst.youtubelite.NativeBridge
 import android.util.Base64
 import com.hhst.youtubelite.core.Markup
 import com.hhst.youtubelite.extractor.Format
@@ -21,6 +22,7 @@ object DashManifestFactory {
     )
 
     fun build(format: Format, durationMsFallback: Long = -1L): String {
+        NativeBridge.dashManifest(false, dashRows(listOf(format)), durationMsFallback)?.let { return it }
         require(format.hasDashRanges) {
             "Format lacks DASH ranges: init=${format.initStart}-${format.initEnd} " +
                 "index=${format.indexStart}-${format.indexEnd}"
@@ -42,6 +44,7 @@ object DashManifestFactory {
      * @throws IllegalArgumentException when [formats] is empty or lacks ranges/duration.
      */
     fun buildVideoPool(formats: List<Format>, durationMsFallback: Long = -1L): String {
+        NativeBridge.dashManifest(true, dashRows(formats), durationMsFallback)?.let { return it }
         require(formats.isNotEmpty()) { "Empty video pool for DASH manifest" }
         formats.forEach { format ->
             require(format.hasDashRanges) {
@@ -61,6 +64,25 @@ object DashManifestFactory {
                 }
             append("</Period>")
             append("</MPD>")
+        }
+    }
+
+    /** StreamSelection rows plus width/itag/container/mimeType/duration/sampleRate/channels. */
+    private fun dashRows(formats: List<Format>): Array<String> {
+        fun clean(value: String?): String =
+            value.orEmpty().replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
+        val base = StreamSelection.rows(formats)
+        return Array(formats.size) { index ->
+            val format = formats[index]
+            base[index] + "\t" + listOf(
+                format.width.toString(),
+                format.itag?.toString().orEmpty(),
+                clean(format.container),
+                clean(format.mimeType),
+                format.approxDurationMs.toString(),
+                format.sampleRate.toString(),
+                format.audioChannels.toString(),
+            ).joinToString("\t")
         }
     }
 

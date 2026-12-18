@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.shorts.data
 
+import com.hhst.youtubelite.NativeBridge
 import com.hhst.youtubelite.shorts.domain.ShortsPage
 import kotlinx.coroutines.*
 
@@ -15,8 +16,9 @@ class ShortsEntryPreparation(
     private val lock = Any()
     private var pending: Pending? = null
 
-    private fun usable(work: Pending): Boolean = work.generation == identity() &&
-        now() - work.started < 60_000 && !work.result.isCancelled
+    private fun usable(work: Pending): Boolean =
+        NativeBridge.shortsEntryUsable(work.generation, identity(), work.started, now(), work.result.isCancelled)
+            ?: (work.generation == identity() && now() - work.started < 60_000 && !work.result.isCancelled)
 
     private fun existing(): Pending? = pending?.takeIf(::usable).also { found ->
         if (found == null) { pending?.result?.cancel(); pending = null }

@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.data.media
 
+import com.hhst.youtubelite.NativeBridge
 import com.hhst.youtubelite.home.domain.FeedMenuEndpoint
 import java.util.Base64
 
@@ -11,6 +12,9 @@ import java.util.Base64
  * search, subscriptions, history and user collections must keep their own server capabilities.
  */
 internal fun recommendationMenuEndpoint(videoId: String): FeedMenuEndpoint? {
+    NativeBridge.recommendationEndpoint(videoId)?.let { (panelId, params) ->
+        return FeedMenuEndpoint(panelId, params)
+    }
     if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return null
     val browseId = "FEwhat_to_watch".toByteArray(Charsets.UTF_8)
     val source = byteArrayOf(8, 2, 18, browseId.size.toByte()) + browseId

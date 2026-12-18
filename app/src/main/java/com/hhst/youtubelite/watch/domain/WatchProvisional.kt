@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.watch.domain
 
+import com.hhst.youtubelite.NativeBridge
 import com.hhst.youtubelite.channel.domain.ChannelVideo
 import com.hhst.youtubelite.home.domain.FeedItem
 import com.hhst.youtubelite.library.domain.HistoryEntry
@@ -37,10 +38,17 @@ object WatchProvisionalStore {
     }
 
     fun put(provisional: WatchProvisional) {
+        if (NativeBridge.load()) {
+            NativeBridge.watchPut(provisional)
+            return
+        }
         synchronized(entries) { entries[provisional.videoId] = provisional }
     }
 
-    fun consume(videoId: String): WatchProvisional? = synchronized(entries) { entries.remove(videoId) }
+    fun consume(videoId: String): WatchProvisional? {
+        if (NativeBridge.load()) return NativeBridge.watchConsume(videoId)
+        return synchronized(entries) { entries.remove(videoId) }
+    }
 }
 
 fun FeedItem.Video.toProvisional() = WatchProvisional(

@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.downloader.core
 
+import com.hhst.youtubelite.NativeBridge
 import kotlinx.serialization.Serializable
 
 /** Pipeline stage. Orthogonal to [DownloadStatus]. */
@@ -90,7 +91,8 @@ data class DownloadConfig(
     val audioItagHint: Int? = null,
     val audioBitrate: Int? = null,
 ) {
-    fun fingerprint(videoId: String): String = listOf(
+    fun fingerprint(videoId: String): String =
+        NativeBridge.downloadConfigFingerprint(videoId, this) ?: listOf(
         videoId,
         videoQuality.orEmpty(),
         if (audioOnly) "1" else "0",

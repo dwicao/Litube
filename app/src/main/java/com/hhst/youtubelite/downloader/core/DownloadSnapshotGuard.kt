@@ -1,5 +1,7 @@
 package com.hhst.youtubelite.downloader.core
 
+import com.hhst.youtubelite.NativeBridge
+
 /**
  * Web/native snapshot limits. Exceeding either bound is an explicit error;
  * the payload is never silently truncated.
@@ -23,6 +25,13 @@ object DownloadSnapshotGuard {
     }
 
     fun validate(snapshot: BatchSnapshot, payloadBytes: Int? = null): SnapshotReject? {
+        NativeBridge.snapshotValidate(snapshot, payloadBytes)?.let { result ->
+            return when (result[0]) {
+                1L -> SnapshotReject.TooManyItems(result[1].toInt())
+                2L -> SnapshotReject.TooLarge(result[1].toInt())
+                else -> null
+            }
+        }
         if (snapshot.items.size > DownloadLimits.MAX_SNAPSHOT_ITEMS) {
             return SnapshotReject.TooManyItems(snapshot.items.size)
         }

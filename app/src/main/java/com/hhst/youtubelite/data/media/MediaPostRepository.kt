@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.data.media
 
+import com.hhst.youtubelite.NativeBridge
 import com.hhst.youtubelite.comments.domain.adjustedCommentCount
 import com.hhst.youtubelite.post.domain.ChannelPostsPage
 import com.hhst.youtubelite.post.domain.PostActions
@@ -95,13 +96,13 @@ class MediaPostRepository(private val client: MediaClient,
     }
 
     override suspend fun rate(identity: PostIdentity, rating: VideoRating, previous: VideoRating): PostDetail {
-        val status = when (rating) {
+        val status = NativeBridge.ratingExpectedState(rating.ordinal) ?: when (rating) {
             VideoRating.Like -> "LIKE"
             VideoRating.Dislike -> "DISLIKE"
             VideoRating.None -> "INDIFFERENT"
         }
         return mutate(identity, "rating", status, state = {
-            it.voteStatus?.takeIf { value -> value in setOf("LIKE", "DISLIKE", "INDIFFERENT") }
+            it.voteStatus?.takeIf { value -> NativeBridge.ratingRecognized(value) ?: (value in setOf("LIKE", "DISLIKE", "INDIFFERENT")) }
         }) { post ->
             val command = when (rating) {
                 VideoRating.Like -> post.like

@@ -1,6 +1,7 @@
 package com.hhst.youtubelite.share
 
 import android.content.Intent
+import com.hhst.youtubelite.NativeBridge
 
 /**
  * The mobile web shares a single URL through `navigator.share`. Local fixture
@@ -34,6 +35,7 @@ object VideoShare {
 
     /** Returns a public watch URL, or null rather than fabricating a link for an unknown local id. */
     fun urlFor(videoId: String): String? {
+        NativeBridge.shareVideoUrl(videoId)?.let { return it }
         val categoryBase = videoId.substringAfter('-').takeIf {
             videoId.substringBefore('-') in setOf("music", "gaming", "news", "sports")
         }

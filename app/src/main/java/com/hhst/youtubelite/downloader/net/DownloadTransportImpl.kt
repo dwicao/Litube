@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.downloader.net
 
+import com.hhst.youtubelite.NativeBridge
 import com.hhst.youtubelite.diagnostics.*
 
 import androidx.annotation.OptIn as Media3OptIn
@@ -541,7 +542,7 @@ class DownloadTransportImpl(
     }
 
     private fun backoff(attempt: Int): Long {
-        val base = DownloadSettings.BACKOFF_MS.getOrElse(attempt.coerceAtLeast(0)) {
+        val base = NativeBridge.backoffMs(attempt) ?: DownloadSettings.BACKOFF_MS.getOrElse(attempt.coerceAtLeast(0)) {
             DownloadSettings.BACKOFF_MS.last()
         }
         val jitter = (base * 0.2 * random.nextDouble()).toLong()

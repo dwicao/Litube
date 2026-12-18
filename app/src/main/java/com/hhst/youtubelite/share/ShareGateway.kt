@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ActivityNotFoundException
 import android.content.Context
+import com.hhst.youtubelite.NativeBridge
 import com.hhst.youtubelite.R
 import android.content.Intent
 import android.net.Uri
@@ -48,6 +49,7 @@ class ShareGateway(
     }
 
     fun shareChannel(channelId: String): Boolean {
+        NativeBridge.shareChannelUrl(channelId)?.let { return shareUrl(it) }
         if (channelId.isBlank()) return false
         val path = if (channelId.startsWith("@")) channelId else "channel/$channelId"
         return shareUrl("https://www.youtube.com/$path")

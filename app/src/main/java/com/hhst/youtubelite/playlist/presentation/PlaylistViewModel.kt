@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.playlist.presentation
 
+import com.hhst.youtubelite.NativeBridge
 import com.hhst.youtubelite.R
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -278,7 +279,7 @@ class PlaylistViewModel(
                 var capped = false
                 var emptyPages = 0
                 while (cursor != null) {
-                    if (entries.size >= PlaylistLimits.MAX_ENTRIES) { capped = true; break }
+                    if ((NativeBridge.enumerationCapped(entries.size) ?: (entries.size >= PlaylistLimits.MAX_ENTRIES))) { capped = true; break }
                     val page = repository.playlistNext(id, cursor) ?: throw java.io.IOException("missing_append")
                     currentCoroutineContext().ensureActive()
                     if (requestGeneration != generation) return@launch

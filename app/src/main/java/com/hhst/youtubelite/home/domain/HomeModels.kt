@@ -1,5 +1,7 @@
 package com.hhst.youtubelite.home.domain
 
+import com.hhst.youtubelite.NativeBridge
+
 /** App-owned models. MediaServiceCore types and Android resources stay at the edges. */
 data class HomePage(
     val items: List<FeedItem>,
@@ -55,13 +57,16 @@ sealed interface FeedItem {
 data class ThumbnailPalette(val stackColor: Int, val badgeColor: Int)
 
 /** Later renderers may omit display fields already recovered for the same video. */
-fun FeedItem.Video.withMissingDisplayFrom(other: FeedItem.Video): FeedItem.Video = copy(
-    title = title.ifBlank { other.title }, author = author.ifBlank { other.author },
-    metadata = metadata.ifBlank { other.metadata }, artwork = artwork.ifBlank { other.artwork },
-    duration = duration.ifBlank { other.duration }, channelId = channelId.ifBlank { other.channelId },
-    age = age?.takeIf(String::isNotBlank) ?: other.age?.takeIf(String::isNotBlank),
-    avatar = avatar?.takeIf(String::isNotBlank) ?: other.avatar?.takeIf(String::isNotBlank),
-)
+fun FeedItem.Video.withMissingDisplayFrom(other: FeedItem.Video): FeedItem.Video {
+    NativeBridge.homeMerge(this, other)?.let { return it }
+    return copy(
+        title = title.ifBlank { other.title }, author = author.ifBlank { other.author },
+        metadata = metadata.ifBlank { other.metadata }, artwork = artwork.ifBlank { other.artwork },
+        duration = duration.ifBlank { other.duration }, channelId = channelId.ifBlank { other.channelId },
+        age = age?.takeIf(String::isNotBlank) ?: other.age?.takeIf(String::isNotBlank),
+        avatar = avatar?.takeIf(String::isNotBlank) ?: other.avatar?.takeIf(String::isNotBlank),
+    )
+}
 
 data class FeedMenuEndpoint(val panelId: String, val params: String) {
     override fun toString() = "FeedMenuEndpoint"
@@ -84,7 +89,8 @@ sealed interface HomeContent {
         /** A user-visible refresh (pull, chip or identity change) may show the anchored indicator. */
         val userRefresh: Boolean = false,
         val emptyAutoLoads: Int = 0) : HomeContent {
-        val automaticPagingPaused: Boolean get() = emptyAutoLoads >= 3
+        val automaticPagingPaused: Boolean get() =
+            NativeBridge.automaticPagingPaused(emptyAutoLoads) ?: (emptyAutoLoads >= 3)
     }
     /** The empty card stays painted during the quiet re-check after a real watch (no Loading flash); blank [title]/[message] fall back to localized strings in the UI layer. */
     data class Empty(val title: String = "", val message: String = "", val refreshing: Boolean = false,

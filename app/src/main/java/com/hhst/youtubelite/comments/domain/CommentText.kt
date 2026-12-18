@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.comments.domain
 
+import com.hhst.youtubelite.NativeBridge
 import java.net.URI
 
 sealed interface CommentLink {
@@ -18,12 +19,13 @@ data class CommentTextRun(
 
 private val textLink = Regex("""https?://[^\s<>"']+|(?<![\w:])\d{1,3}:\d{2}(?::\d{2})?(?![\w:])""", RegexOption.IGNORE_CASE)
 
-internal fun safeCommentUrl(value: String): String? = runCatching {
+internal fun safeCommentUrl(value: String): String? = NativeBridge.safeCommentUrl(value) ?: runCatching {
     val uri = URI(value)
     value.takeIf { uri.scheme?.lowercase() in setOf("https", "http") && !uri.host.isNullOrBlank() && uri.userInfo == null }
 }.getOrNull()
 
 internal fun commentTimestamp(value: String): Long? {
+    NativeBridge.commentTimestamp(value)?.let { return it }
     val parts = value.split(':').map { it.toLongOrNull() ?: return null }
     return when (parts.size) {
         2 -> (parts[0] * 60 + parts[1]).takeIf { parts[0] >= 0 && parts[1] in 0..59 }
@@ -33,6 +35,7 @@ internal fun commentTimestamp(value: String): Long? {
 }
 
 fun commentTextRuns(body: String, runs: List<CommentTextRun>, videoId: String?): List<CommentTextRun> {
+    NativeBridge.commentTextRuns(body, runs, videoId)?.let { return it }
     val source = runs.takeIf { it.isNotEmpty() && it.joinToString("") { run -> run.text } == body }
         ?: listOf(CommentTextRun(body))
     return source.flatMap { run ->

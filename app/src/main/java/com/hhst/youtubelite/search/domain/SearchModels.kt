@@ -1,5 +1,7 @@
 package com.hhst.youtubelite.search.domain
 
+import com.hhst.youtubelite.NativeBridge
+
 data class SearchPage(val query: String, val results: List<SearchResult>,
     val playlists: List<com.hhst.youtubelite.playlist.domain.PlaylistSummary> = emptyList(),
     val channels: List<SearchChannel> = emptyList(),
@@ -9,13 +11,16 @@ data class SearchPage(val query: String, val results: List<SearchResult>,
 data class SearchChannel(val id: String, val name: String, val handle: String, val subscribers: String, val artwork: String)
 
 /** Completes partial renderers without rolling back resolved fields or menu capabilities. */
-fun SearchResult.withMissingDisplayFrom(other: SearchResult): SearchResult = copy(
-    title = title.ifBlank { other.title }, channel = channel.ifBlank { other.channel },
-    channelId = channelId.ifBlank { other.channelId }, views = views.ifBlank { other.views },
-    age = age.ifBlank { other.age }, duration = duration.ifBlank { other.duration },
-    artwork = artwork.ifBlank { other.artwork },
-    avatar = avatar?.takeIf(String::isNotBlank) ?: other.avatar?.takeIf(String::isNotBlank),
-)
+fun SearchResult.withMissingDisplayFrom(other: SearchResult): SearchResult {
+    NativeBridge.searchMerge(this, other)?.let { return it }
+    return copy(
+        title = title.ifBlank { other.title }, channel = channel.ifBlank { other.channel },
+        channelId = channelId.ifBlank { other.channelId }, views = views.ifBlank { other.views },
+        age = age.ifBlank { other.age }, duration = duration.ifBlank { other.duration },
+        artwork = artwork.ifBlank { other.artwork },
+        avatar = avatar?.takeIf(String::isNotBlank) ?: other.avatar?.takeIf(String::isNotBlank),
+    )
+}
 
 data class SearchResult(
     val id: String,
@@ -91,7 +96,8 @@ sealed interface SearchContent {
     data object Loading : SearchContent
     data class Results(val page: SearchPage, val loadingMore: Boolean = false, val loadMoreFailed: Boolean = false,
         val emptyAutoLoads: Int = 0) : SearchContent {
-        val automaticPagingPaused: Boolean get() = emptyAutoLoads >= 3
+        val automaticPagingPaused: Boolean get() =
+            NativeBridge.automaticPagingPaused(emptyAutoLoads) ?: (emptyAutoLoads >= 3)
     }
     data class Empty(val query: String) : SearchContent
     data object Failed : SearchContent

@@ -2,6 +2,7 @@
 // Copyright (c) 2020-present yuliskov. See assets/licenses/newtube-MIT.txt.
 package com.hhst.youtubelite.cast.protocol
 
+import com.hhst.youtubelite.NativeBridge
 import org.json.JSONObject
 
 /**
@@ -38,6 +39,25 @@ class MediaStatus private constructor(
         fun parse(status: JSONObject?): MediaStatus? {
             if (status == null) {
                 return null
+            }
+            val mediaObject = status.optJSONObject("media")
+            val hasDuration = mediaObject != null && mediaObject.has("duration")
+            NativeBridge.castMediaStatus(
+                mediaSessionId = status.optInt("mediaSessionId", -1),
+                playerState = status.optString("playerState"),
+                idleReason = status.optString("idleReason"),
+                hasCurrent = status.has("currentTime"),
+                currentSeconds = status.optDouble("currentTime", 0.0),
+                hasDuration = hasDuration,
+                durationSeconds = if (hasDuration) mediaObject.optDouble("duration", -1.0) else -1.0,
+            )?.let { values ->
+                return MediaStatus(
+                    mediaSessionId = values[0].toIntOrNull() ?: -1,
+                    playerState = values[3].ifEmpty { null },
+                    positionMs = values[1].toLongOrNull() ?: -1L,
+                    durationMs = values[2].toLongOrNull() ?: -1L,
+                    idleReason = values[4].ifEmpty { null },
+                )
             }
 
             val mediaSessionId = status.optInt("mediaSessionId", -1)

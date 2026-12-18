@@ -1,5 +1,6 @@
 package com.hhst.youtubelite.explore.domain
 
+import com.hhst.youtubelite.NativeBridge
 import com.hhst.youtubelite.home.domain.AppendState
 import com.hhst.youtubelite.home.domain.FeedItem
 
@@ -29,7 +30,8 @@ data class ExploreSection(
     val playlists: List<com.hhst.youtubelite.playlist.domain.PlaylistSummary> = emptyList(),
     val emptyAutoLoads: Int = 0,
 ) {
-    val automaticPagingPaused: Boolean get() = emptyAutoLoads >= 3
+    val automaticPagingPaused: Boolean get() =
+        NativeBridge.automaticPagingPaused(emptyAutoLoads) ?: (emptyAutoLoads >= 3)
 }
 
 sealed interface ExploreContent {
@@ -37,7 +39,8 @@ sealed interface ExploreContent {
     /** [append] tracks the page tail; each shelf tracks its own on [ExploreSection.append]. */
     data class Ready(val page: ExplorePage, val append: AppendState = AppendState.Idle,
         val emptyAutoLoads: Int = 0) : ExploreContent {
-        val automaticPagingPaused: Boolean get() = emptyAutoLoads >= 3
+        val automaticPagingPaused: Boolean get() =
+            NativeBridge.automaticPagingPaused(emptyAutoLoads) ?: (emptyAutoLoads >= 3)
     }
     data object Failed : ExploreContent
 }
