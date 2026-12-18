@@ -26,8 +26,16 @@ jobs:
         with:
           toolchain: stable
           components: llvm-tools-preview,rustfmt,clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Restore cached cargo-llvm-cov binary
+        id: cargo-llvm-cov-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-llvm-cov
+          key: cargo-llvm-cov-${{ runner.os }}-0.9.4
       - name: Install cargo-llvm-cov
-        run: cargo install cargo-llvm-cov
+        if: steps.cargo-llvm-cov-cache.outputs.cache-hit != 'true'
+        run: cargo install cargo-llvm-cov --version 0.9.4
       - name: Format check (advisory; no local builds in this repo's workflow)
         continue-on-error: true
         run: cargo fmt --all --check

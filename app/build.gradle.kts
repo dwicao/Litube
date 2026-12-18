@@ -107,8 +107,8 @@ android {
         unitTests {
             isReturnDefaultValues = true
             all {
-                it.maxHeapSize = "256m"
-                it.maxParallelForks = 1
+                it.maxHeapSize = "512m"
+                it.maxParallelForks = 2
             }
         }
     }

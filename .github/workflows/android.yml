@@ -33,14 +33,32 @@ jobs:
         with:
           toolchain: stable
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Restore cached cargo-ndk binary
+        id: cargo-ndk-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-ndk
+            ~/.cargo/bin/cargo-ndk-env
+            ~/.cargo/bin/cargo-ndk-runner
+            ~/.cargo/bin/cargo-ndk-test
+          key: cargo-ndk-${{ runner.os }}-4.1.2
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk
+        if: steps.cargo-ndk-cache.outputs.cache-hit != 'true'
+        run: cargo install cargo-ndk --version 4.1.2
+      # Fast lane: push/PR builds arm64 only; manual dispatch also builds
+      # x86_64 for the emulator job. The tag release job builds arm64+armeabi.
       - name: Build Rust core into jniLibs (CI only; never built locally)
         env:
           CARGO_NDK_PLATFORM: "24"
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/26.3.11579264"
-          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o app/src/main/jniLibs build --release -p litube-android
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            cargo ndk -t arm64-v8a -t x86_64 -o app/src/main/jniLibs build --release -p litube-android
+          else
+            cargo ndk -t arm64-v8a -o app/src/main/jniLibs build --release -p litube-android
+          fi
           ls -R app/src/main/jniLibs
       # Fast lane by design: one debug variant per push. Release signing,
       # lint-as-gate and the R8/emulator verification builds happen only on
@@ -233,8 +251,20 @@ jobs:
         with:
           toolchain: stable
           targets: aarch64-linux-android,armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@v2
+      - name: Restore cached cargo-ndk binary
+        id: cargo-ndk-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-ndk
+            ~/.cargo/bin/cargo-ndk-env
+            ~/.cargo/bin/cargo-ndk-runner
+            ~/.cargo/bin/cargo-ndk-test
+          key: cargo-ndk-${{ runner.os }}-4.1.2
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk
+        if: steps.cargo-ndk-cache.outputs.cache-hit != 'true'
+        run: cargo install cargo-ndk --version 4.1.2
       - name: Build Rust core into jniLibs (CI only)
         env:
           CARGO_NDK_PLATFORM: "24"
