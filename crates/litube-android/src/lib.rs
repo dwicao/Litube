@@ -477,7 +477,7 @@ fn read_string_array(env: &mut JNIEnv, value: &JObjectArray) -> Vec<String> {
     out
 }
 
-fn int_array(env: &mut JNIEnv, values: &[i32]) -> JIntArray {
+fn int_array<'local>(env: &mut JNIEnv<'local>, values: &[i32]) -> JIntArray<'local> {
     match env.new_int_array(values.len() as i32) {
         Ok(array) => {
             let _ = env.set_int_array_region(&array, 0, values);
