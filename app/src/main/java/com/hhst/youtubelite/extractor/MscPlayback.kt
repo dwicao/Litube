@@ -256,11 +256,8 @@ class MscPlayback(
         override fun token(request: PlayerTokenRequest): PlayerToken? {
             val task = active.get() ?: return null
             val client = mapClient(request.client)
-            if (!client.webTokens && request.purpose != TokenPurpose.MEDIA) return null
+            if (!client.webTokens) return null
             val context = task.webContext()
-            if (!client.webTokens) {
-                context.diagnostics.event("gvs-token-request", client.name, request.purpose.name, 0, 0)
-            }
             val purpose = when (request.purpose) {
                 TokenPurpose.PLAYER -> PoTokenMinter.Purpose.PLAYER
                 TokenPurpose.MEDIA -> PoTokenMinter.Purpose.GVS
