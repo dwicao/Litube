@@ -306,12 +306,14 @@ mod tests {
         input.resource_length = 6000;
         assert_eq!(evaluate(&input), Err("MEDIA_OBJECT_CHANGED"));
 
+        // Whole-object (NONE) plans return at once in the Kotlin original,
+        // before any identity validation.
         let mut whole = sample_input();
         whole.kind = MediaRangeKind::None;
         whole.code = 200;
         whole.body_content_length = 42;
         whole.resource_length = 43;
-        assert_eq!(evaluate(&whole), Err("MEDIA_OBJECT_CHANGED"));
+        assert_eq!(evaluate(&whole).unwrap().expected_bytes, 42);
     }
 
     #[test]
