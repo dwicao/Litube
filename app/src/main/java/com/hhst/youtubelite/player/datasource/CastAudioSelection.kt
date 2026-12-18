@@ -8,7 +8,8 @@ import com.hhst.youtubelite.extractor.Format
  * it exists; otherwise any AAC (default receivers cannot decode Opus). Only
  * fall back to a non-AAC format when the pool has no AAC at all. The rules
  * live in Rust (`litube-player::selection::cast_select`); the shell's
- * [isAac] predicate arrives as per-format flags in one JNI call.
+ * [isAac] predicate arrives as per-format flags in one JNI call, and the
+ * Kotlin body below is the identical host fallback.
  */
 object CastAudioSelection {
 
@@ -22,6 +23,18 @@ object CastAudioSelection {
             StreamSelection.rows(audioOnly), aacFlags, preferredKey,
         )
         if (index != null) return audioOnly.getOrNull(index)
-        return audioOnly.firstOrNull { it.hasDashRanges }
+        val dash = audioOnly.filter { it.hasDashRanges }
+        if (dash.isEmpty()) return null
+        val matching = if (preferredKey.isNullOrBlank()) {
+            emptyList()
+        } else {
+            dash.filter { AudioTrackIdentity.matches(it, preferredKey) }
+        }
+        val aacMatching = matching.filter(isAac)
+        val aacAll = dash.filter(isAac)
+        return StreamSelection.selectAudio(aacMatching)
+            ?: StreamSelection.selectAudio(aacAll)
+            ?: StreamSelection.selectAudio(matching)
+            ?: StreamSelection.selectAudio(dash)
     }
 }

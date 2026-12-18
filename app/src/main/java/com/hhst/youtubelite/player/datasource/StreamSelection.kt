@@ -7,8 +7,8 @@ import com.hhst.youtubelite.extractor.Format
  * Format selection. The rules live in Rust (`litube-player::selection`);
  * each call flattens the formats into tab-joined rows in ONE JNI call and
  * maps the returned indexes back to the shell's [Format] objects. When the
- * native library is absent (host unit tests), the scalar helpers keep their
- * exact Kotlin bodies below and the selectors degrade to simple picks.
+ * native library is absent (host unit tests), the identical Kotlin bodies
+ * below run instead.
  */
 object StreamSelection {
 
@@ -16,8 +16,9 @@ object StreamSelection {
     fun selectVideo(formats: List<Format>, preferredQuality: String?): Format? {
         val index = NativeBridge.selectVideoIndex(rows(formats), preferredQuality)
         if (index != null) return formats.getOrNull(index)
-        // Host fallback: highest resolution available.
-        return formats.maxByOrNull { it.height * 1000 + it.fps }
+        val best = filterBest(formats)
+        return selectVideoQuality(best, preferredQuality, { it.height }, { it.fps })
+            ?: best.firstOrNull() // Missing dimensions alone do not make a stream unplayable.
     }
 
     internal fun <T> selectVideoQuality(
@@ -27,13 +28,27 @@ object StreamSelection {
         val fpss = IntArray(candidates.size) { fps(candidates[it]) }
         val index = NativeBridge.selectVideoQualityIndex(heights, fpss, preferredQuality)
         if (index != null) return candidates.getOrNull(index)
-        return candidates.firstOrNull()
+        val sorted = candidates.filter { height(it) > 0 }
+            .sortedWith(compareByDescending<T>(height).thenByDescending(fps))
+        val target = preferredQuality?.let(::parseHeight) ?: 0
+        if (target <= 0) return sorted.firstOrNull()
+        val chosenHeight = sorted.firstOrNull { height(it) <= target }?.let(height)
+            ?: sorted.lastOrNull()?.let(height) ?: return null
+        val atHeight = sorted.filter { height(it) == chosenHeight }
+        val targetFps = preferredQuality?.let(::parseFps) ?: 0
+        return atHeight.firstOrNull { targetFps > 0 && fps(it) == targetFps }
+            ?: atHeight.firstOrNull()
     }
 
     fun audioCandidates(formats: List<Format>, preferredKey: String? = null): List<Format> {
         val indexes = NativeBridge.audioCandidateIndexes(rows(formats), preferredKey)
         if (indexes != null) return indexes.map { formats.getOrNull(it) }.filterNotNull()
-        return formats.filter { it.audioOnly }
+        val matching = if (preferredKey.isNullOrBlank()) formats
+        else AudioTrackIdentity.matchingFormats(formats, preferredKey)
+        return matching.filter(AudioTrackIdentity::isOriginal).ifEmpty {
+            matching.filter { it.audioTrackType.equals("default", ignoreCase = true) }
+                .ifEmpty { matching }
+        }
     }
 
     fun selectAudio(formats: List<Format>, preferredKey: String? = null): Format? {
@@ -46,7 +61,15 @@ object StreamSelection {
         if (formats.isEmpty()) return emptyList()
         val indexes = NativeBridge.filterBestIndexes(rows(formats))
         if (indexes != null) return indexes.map { formats.getOrNull(it) }.filterNotNull()
-        return formats
+        val best = LinkedHashMap<String, Format>()
+        for (f in formats) {
+            val key = "${f.height}#${f.fps}"
+            val prev = best[key]
+            if (prev == null || isBetter(f, prev)) best[key] = f
+        }
+        return best.values.sortedWith(
+            compareByDescending<Format> { it.height }.thenByDescending { it.fps },
+        )
     }
 
     internal fun isBetter(a: Format, b: Format): Boolean {
@@ -70,10 +93,21 @@ object StreamSelection {
      * client exclusion instead of handing ExoPlayer an undecodable rep.
      */
     fun preferPlayable(formats: List<Format>, allowAndroidVr: Boolean = false): List<Format> {
-        val decodable = BooleanArray(formats.size) { CodecCapabilities.isDecodable(formats[it]) }
-        val indexes = NativeBridge.preferPlayableIndexes(rows(formats), decodable, allowAndroidVr)
+        val decodableFlags =
+            BooleanArray(formats.size) { CodecCapabilities.isDecodable(formats[it]) }
+        val indexes =
+            NativeBridge.preferPlayableIndexes(rows(formats), decodableFlags, allowAndroidVr)
         if (indexes != null) return indexes.map { formats.getOrNull(it) }.filterNotNull()
-        return formats.filter(CodecCapabilities::isDecodable)
+        val decodable = formats.filter(CodecCapabilities::isDecodable)
+        if (decodable.any { it.requestPlan != null }) {
+            return decodable.filter { it.requestPlan != null }
+        }
+        val withPot = decodable.filter(::hasPoToken)
+        if (withPot.isNotEmpty()) return withPot
+        val stable = decodable.filter { !isAndroidVr(it) }
+        if (stable.isNotEmpty()) return stable
+        if (allowAndroidVr && decodable.isNotEmpty()) return decodable
+        return emptyList()
     }
 
     fun hasPoToken(format: Format): Boolean =
