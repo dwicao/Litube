@@ -29,7 +29,7 @@ mux matrix), `litube-player` (stream/audio-track selection), `litube-cast`
 (DASH `sidx` parsing) and `litube-diagnostics` (progress watchdog). The Kotlin
 shell keeps what Android owns: Compose UI, Media3 playback, services,
 notifications and the JavaScript solver assets. `NativeBridge` loads
-`liblitube.so` and falls back to Kotlin when it is absent.
+`liblitube_android.so` and falls back to Kotlin when it is absent.
 
 Everything is built by GitHub CI only — including the cargo-ndk `.so` build
 into `jniLibs`, the 85% Rust line-coverage gate (`cargo llvm-cov`), and release

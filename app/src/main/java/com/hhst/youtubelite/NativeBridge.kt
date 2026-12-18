@@ -1,7 +1,7 @@
 package com.hhst.youtubelite
 
 /**
- * JNI bridge to the Rust core (`liblitube.so`, built by cargo-ndk in CI).
+ * JNI bridge to the Rust core (`liblitube_android.so`, built by cargo-ndk in CI).
  * Every call degrades to the Kotlin implementation when the native library
  * is unavailable (host unit tests, unexpected ABI), so the shell never
  * hard-fails on a missing `.so`.
@@ -12,7 +12,7 @@ object NativeBridge {
 
     fun load(): Boolean {
         if (!loaded) {
-            loaded = runCatching { System.loadLibrary("litube") }.isSuccess
+            loaded = runCatching { System.loadLibrary("litube_android") }.isSuccess
         }
         return loaded
     }

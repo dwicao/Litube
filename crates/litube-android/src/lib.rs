@@ -1,5 +1,5 @@
 //! JNI entry points for `com.hhst.youtubelite.NativeBridge`.
-//! The Kotlin shell loads `liblitube.so` (built in CI by cargo-ndk into
+//! The Kotlin shell loads `liblitube_android.so` (built in CI by cargo-ndk into
 //! `jniLibs`) and calls these for the video-ID / start-position logic that
 //! now lives in `litube-extractor`. Empty string means "no value", matching
 //! the Kotlin wrapper's null handling.
