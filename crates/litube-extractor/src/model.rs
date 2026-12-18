@@ -99,8 +99,8 @@ mod tests {
         assert!(f.has_dash_ranges());
         f.index_end = 100;
         assert!(!f.has_dash_ranges());
-        f.index_start = -1;
-        f.index_end = 200;
+        f.index_start = 200;
+        f.index_end = 100;
         assert!(!f.has_dash_ranges());
     }
 
