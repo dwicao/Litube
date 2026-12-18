@@ -3,7 +3,9 @@ package com.hhst.youtubelite.ui.about
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -41,6 +43,7 @@ class AboutActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             var status by rememberSaveable { mutableStateOf("") }
             var pendingArchive by rememberSaveable { mutableStateOf<String?>(null) }
+            var updateManifest by remember { mutableStateOf<UpdateManifest?>(null) }
             var busy by remember { mutableStateOf(pendingArchive != null) }
             val saveLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.CreateDocument("application/zip"),
@@ -83,29 +86,49 @@ class AboutActivity : ComponentActivity() {
             AboutScreen(applicationInfo.loadLabel(packageManager).toString(), version, { finish() }, busy, status,
                 onSource = { openUrl(SOURCE) },
                 onUpdate = { action("check_update") {
-                    val latest = withContext(Dispatchers.IO) {
-                        val request = Request.Builder().url("https://api.github.com/repos/dwicao/Litube-rust/releases/latest")
-                            .header("Accept", "application/vnd.github+json").build()
+                    val manifest = withContext(Dispatchers.IO) {
+                        val request = Request.Builder().url(UpdateManifest.LATEST_URL)
+                            .header("Accept", "application/json").build()
                         get<OkHttpClient>(OkHttpClient::class.java).newCall(request).execute().use { response ->
                             check(response.isSuccessful) { "HTTP ${response.code}" }
-                            val body = response.body?.string() ?: error("Empty release response")
-                            val json = kotlinx.serialization.json.Json.parseToJsonElement(body)
-                                as kotlinx.serialization.json.JsonObject
-                            fun flag(key: String): Boolean = (json[key] as? kotlinx.serialization.json.JsonPrimitive)
-                                ?.takeUnless { it is kotlinx.serialization.json.JsonNull }?.content?.toBoolean() == true
-                            fun text(key: String): String = (json[key] as? kotlinx.serialization.json.JsonPrimitive)
-                                ?.takeUnless { it is kotlinx.serialization.json.JsonNull }?.content
-                                ?: error("update_check_payload")
-                            check(!flag("prerelease") && !flag("draft"))
-                            text("tag_name")
+                            val body = response.body?.string() ?: error("Empty update manifest")
+                            UpdateManifest.parse(body) ?: error("update_manifest_payload")
                         }
                     }
+                    val updateAvailable = !StableVersion.isDevelopment(version) &&
+                        StableVersion.isNewer(version, manifest.version)
+                    updateManifest = manifest.takeIf { updateAvailable }
                     when {
-                        StableVersion.isDevelopment(version) -> getString(R.string.about_development_version, latest)
-                        StableVersion.isNewer(version, latest) -> getString(R.string.about_update_available, latest)
-                        else -> getString(R.string.about_up_to_date, latest)
+                        StableVersion.isDevelopment(version) ->
+                            getString(R.string.about_development_version, manifest.version)
+                        updateAvailable ->
+                            getString(R.string.about_update_available, manifest.version)
+                        else -> getString(R.string.about_up_to_date, manifest.version)
                     }
                 } },
+                updateLabel = updateManifest?.let { manifest ->
+                    getString(
+                        R.string.about_download_update,
+                        manifest.version,
+                        formatMegabytes(manifest.size),
+                    )
+                },
+                onInstallUpdate = {
+                    val manifest = updateManifest
+                    if (manifest != null) {
+                        action("download_update") {
+                            downloadAndInstallUpdate(
+                                manifest,
+                                onVerifying = {
+                                    status = getString(R.string.about_update_verifying)
+                                },
+                                onProgress = { percent ->
+                                    status = getString(R.string.about_update_downloading, percent)
+                                },
+                            )
+                        }
+                    }
+                },
                 onRelease = { openUrl("$SOURCE/releases/latest") },
                 onClear = { action("clear_cache") {
                     // clearCache removes HTTP cache only; cookies and WebStorage keep the account.
@@ -168,9 +191,77 @@ class AboutActivity : ComponentActivity() {
                 })
         } }
     }
+    /**
+     * Downloads the manifest's APK into the FileProvider-covered cache
+     * `download/` dir, verifies size + SHA-256, and only then hands it to
+     * the system installer. Returns the status string for the About screen.
+     */
+    private suspend fun downloadAndInstallUpdate(
+        manifest: UpdateManifest,
+        onVerifying: () -> Unit = {},
+        onProgress: (Int) -> Unit,
+    ): String {
+        val installAllowed = Build.VERSION.SDK_INT < 26 ||
+            packageManager.canRequestPackageInstalls()
+        if (!installAllowed) {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                    .setData(Uri.parse("package:$packageName")),
+            )
+            return getString(R.string.about_update_install_permission)
+        }
+        val file = File(
+            File(cacheDir, "download").apply { mkdirs() },
+            "Litube-${manifest.version}.apk",
+        )
+        file.delete()
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder().url(manifest.apkUrl).build()
+            get<OkHttpClient>(OkHttpClient::class.java).newCall(request).execute().use { response ->
+                check(response.isSuccessful) { "HTTP ${response.code}" }
+                val body = response.body ?: error("Empty update download")
+                val total = body.contentLength().takeIf { it > 0 } ?: manifest.size
+                body.byteStream().use { input ->
+                    file.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var downloaded = 0L
+                        var lastPercent = -1
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            val percent = (downloaded * 100 / total).toInt().coerceIn(0, 100)
+                            if (percent != lastPercent) {
+                                lastPercent = percent
+                                onProgress(percent)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        onVerifying()
+        val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+        if (!manifest.matches(bytes)) {
+            file.delete()
+            return getString(R.string.about_update_hash_mismatch)
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.download.fileprovider", file)
+        startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+        )
+        return getString(R.string.about_update_opening_installer)
+    }
+
     private fun openUrl(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             .onFailure { Toast.makeText(this, R.string.application_not_found, Toast.LENGTH_SHORT).show() }
     }
     companion object { private const val SOURCE = "https://github.com/dwicao/Litube-rust" }
 }
+
+private fun formatMegabytes(bytes: Long): String =
+    String.format(java.util.Locale.US, "%.1f MB", bytes / 1_000_000.0)

@@ -42,7 +42,7 @@ import com.hhst.youtubelite.ui.theme.settingsAppBarHeight
 @Composable
 fun AboutScreen(label: String, version: String, onClose: () -> Unit, busy: Boolean, status: String,
     onSource: () -> Unit, onUpdate: () -> Unit, onRelease: () -> Unit, onClear: () -> Unit, onExport: () -> Unit,
-    onSave: () -> Unit = {}) {
+    onSave: () -> Unit = {}, updateLabel: String? = null, onInstallUpdate: () -> Unit = {}) {
     BackHandler { onClose() }
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
         TopAppBar(title = { Text(stringResource(R.string.about), style = MaterialTheme.typography.titleLarge) },
@@ -63,6 +63,9 @@ fun AboutScreen(label: String, version: String, onClose: () -> Unit, busy: Boole
                 }
                 AboutRow(stringResource(R.string.about_source), onClick = onSource)
                 AboutRow(stringResource(R.string.about_check_update), !busy, onUpdate)
+                if (updateLabel != null) {
+                    AboutRow(updateLabel, !busy, onInstallUpdate)
+                }
                 AboutRow(stringResource(R.string.about_releases), onClick = onRelease)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
                 AboutRow(stringResource(R.string.about_clear_cache), !busy, onClear)

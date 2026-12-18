@@ -329,6 +329,12 @@
     <string name="about_development_version">Development build · Latest stable: %1$s</string>
     <string name="about_update_available">Stable release available: %1$s</string>
     <string name="about_up_to_date">Latest stable release: %1$s</string>
+    <string name="about_download_update">Download &amp; install %1$s (%2$s)</string>
+    <string name="about_update_downloading">Downloading update… %1$d%%</string>
+    <string name="about_update_verifying">Verifying download…</string>
+    <string name="about_update_hash_mismatch">Downloaded file failed verification. Update cancelled.</string>
+    <string name="about_update_install_permission">Allow installs in system settings for Litube, then tap Download &amp; install again.</string>
+    <string name="about_update_opening_installer">Opening installer…</string>
     <string name="info_unavailable">Unavailable</string>
     <string name="info_nominal_fps">Media FPS</string>
     <string name="info_rendered_fps">Rendered FPS · 5 s</string>
