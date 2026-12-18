@@ -21,7 +21,7 @@ class PlaybackSharedCancellationTest {
     }
     private val tokens = object : PoTokenMinter {
         override fun mint(request: PoTokenMinter.TokenRequest, context: ExtractionContext): PoTokenMinter.Token =
-            error("Direct playback must not mint a token")
+            PoTokenMinter.Token("token-${request.purpose}", Long.MAX_VALUE)
         override fun invalidate(scope: String) = Unit
     }
 

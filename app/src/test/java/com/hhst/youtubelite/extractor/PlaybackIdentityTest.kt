@@ -112,7 +112,10 @@ class PlaybackIdentityTest {
         val result = playback.resolve(id, task, null, false, emptySet())
         assertEquals(listOf("VISIONOS"), clients)
         assertEquals(2, result.stream.formats.size)
-        assertTrue(minted.isEmpty())
+        // VISIONOS (non-WEB) now gets a PLAYER poToken in the /player request.
+        assertEquals(1, minted.size)
+        assertEquals(PoTokenMinter.Purpose.PLAYER, minted[0].purpose)
+        assertEquals(StreamClient.VISIONOS, minted[0].client)
     }
 
     @Test fun webPlayerAndMediaUseTheSameCapturedBrowserUserAgent() {
@@ -157,7 +160,10 @@ class PlaybackIdentityTest {
         assertEquals(2, requests.size)
         assertEquals(requests[0], requests[1])
         assertEquals(setOf(StreamClient.VISIONOS), result.stream.formats.map { it.requestPlan?.client }.toSet())
-        assertTrue(minted.isEmpty())
+        // VISIONOS gets a PLAYER poToken in the /player request.
+        assertEquals(1, minted.size)
+        assertEquals(PoTokenMinter.Purpose.PLAYER, minted[0].purpose)
+        assertEquals(StreamClient.VISIONOS, minted[0].client)
     }
 
     @Test fun gvsRejectionAttachesPotOnNextResolveOnly() {
@@ -166,14 +172,17 @@ class PlaybackIdentityTest {
             "adaptiveFormats":[
               {"itag":137,"mimeType":"video/mp4; codecs=\"avc1.640028\"","height":1080,"url":"https://media.example.test/video"},
               {"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","url":"https://media.example.test/audio"}]}}"""
-        // First resolve stays on the direct fast path: no minting.
+        // First resolve: VISIONOS gets a PLAYER poToken in the /player request.
         val first = playback.resolve(id, context("page-visitor", response = body), null, false, emptySet())
         assertTrue(first.stream.formats.none { it.url.contains("pot=") })
-        assertTrue(minted.isEmpty())
+        assertEquals(1, minted.size)
+        assertEquals(PoTokenMinter.Purpose.PLAYER, minted[0].purpose)
+        assertEquals(StreamClient.VISIONOS, minted[0].client)
         // After a pot-less 403 for this video+client, the next resolve mints GVS and attaches.
         playback.markGvsRejected(id, StreamClient.VISIONOS)
         val second = playback.resolve(id, context("page-visitor", response = body), null, false, emptySet())
         assertTrue(second.stream.formats.all { it.url.contains("pot=token-GVS") })
+        assertEquals(2, minted.size)
         assertEquals(1, minted.count { it.purpose == PoTokenMinter.Purpose.GVS && it.client == StreamClient.VISIONOS })
     }
 
