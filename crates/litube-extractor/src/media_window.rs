@@ -204,7 +204,7 @@ pub fn evaluate(input: &MediaWindowInput) -> Result<MediaWindow, &'static str> {
 mod tests {
     use super::*;
 
-    fn input<'a>() -> MediaWindowInput<'a> {
+    fn sample_input<'a>() -> MediaWindowInput<'a> {
         MediaWindowInput {
             query_range: None,
             range_header: None,
@@ -234,7 +234,7 @@ mod tests {
 
     #[test]
     fn unranged_plan_accepts_whole_body() {
-        let mut input = input();
+        let mut input = sample_input();
         input.kind = MediaRangeKind::None;
         input.code = 200;
         input.body_content_length = 1234;
@@ -245,12 +245,12 @@ mod tests {
 
     #[test]
     fn missing_range_for_ranged_plan_is_rejected() {
-        assert_eq!(evaluate(&input()), Err("MEDIA_RANGE_MISSING"));
+        assert_eq!(evaluate(&sample_input()), Err("MEDIA_RANGE_MISSING"));
     }
 
     #[test]
     fn partial_content_proves_position_and_length() {
-        let mut input = input();
+        let mut input = sample_input();
         input.range_header = Some("bytes=1000-1999");
         input.content_range = Some("bytes 1000-1999/5000");
         input.body_content_length = 1000;
@@ -261,7 +261,7 @@ mod tests {
 
     #[test]
     fn partial_without_content_range_is_rejected() {
-        let mut input = input();
+        let mut input = sample_input();
         input.range_header = Some("bytes=0-99");
         input.body_content_length = 100;
         assert_eq!(evaluate(&input), Err("MEDIA_RANGE_MISSING"));
@@ -269,7 +269,7 @@ mod tests {
 
     #[test]
     fn mismatched_content_range_is_rejected() {
-        let mut input = input();
+        let mut input = sample_input();
         input.range_header = Some("bytes=100-199");
         input.content_range = Some("bytes 0-99/5000");
         input.body_content_length = 100;
@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn query_cropped_view_keeps_no_total() {
-        let mut input = input();
+        let mut input = sample_input();
         input.kind = MediaRangeKind::Query;
         input.query_range = Some("0-999");
         input.content_range = Some("bytes 0-199/200");
@@ -290,7 +290,7 @@ mod tests {
 
     #[test]
     fn ignored_range_on_200_is_rejected() {
-        let mut input = input();
+        let mut input = sample_input();
         input.code = 200;
         input.range_header = Some("bytes=500-1499");
         input.body_content_length = 5000;
@@ -299,14 +299,14 @@ mod tests {
 
     #[test]
     fn changed_object_identity_is_rejected() {
-        let mut input = input();
+        let mut input = sample_input();
         input.range_header = Some("bytes=0-99");
         input.content_range = Some("bytes 0-99/5000");
         input.body_content_length = 100;
         input.resource_length = 6000;
         assert_eq!(evaluate(&input), Err("MEDIA_OBJECT_CHANGED"));
 
-        let mut whole = input();
+        let mut whole = sample_input();
         whole.kind = MediaRangeKind::None;
         whole.code = 200;
         whole.body_content_length = 42;
@@ -316,10 +316,10 @@ mod tests {
 
     #[test]
     fn invalid_range_bounds_are_rejected() {
-        let mut input = input();
+        let mut input = sample_input();
         input.range_header = Some("bytes=abc-def");
         assert_eq!(evaluate(&input), Err("MEDIA_RANGE_INVALID"));
-        let mut input = input();
+        let mut input = sample_input();
         input.range_header = Some("bytes=200-100");
         assert_eq!(evaluate(&input), Err("MEDIA_RANGE_INVALID"));
     }
