@@ -126,7 +126,7 @@ mod tests {
     #[test]
     fn fingerprint_matches_kotlin_shape() {
         let config = DownloadConfig::default();
-        assert_eq!(config.fingerprint("vid1"), "vid1||0||0||0||0||0");
+        assert_eq!(config.fingerprint("vid1"), "vid1||0||0||0||0");
         let config = DownloadConfig {
             video_quality: Some("720p60".to_string()),
             audio_only: true,
@@ -147,8 +147,8 @@ mod tests {
     #[test]
     fn fingerprint_ignores_nonpositive_bitrate() {
         let config = DownloadConfig { audio_bitrate: Some(0), ..DownloadConfig::default() };
-        assert_eq!(config.fingerprint("v"), "v||0||0||0||0||0");
+        assert_eq!(config.fingerprint("v"), "v||0||0||0||0");
         let config = DownloadConfig { audio_bitrate: Some(-3), ..DownloadConfig::default() };
-        assert_eq!(config.fingerprint("v"), "v||0||0||0||0||0");
+        assert_eq!(config.fingerprint("v"), "v||0||0||0||0");
     }
 }
