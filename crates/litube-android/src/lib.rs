@@ -1250,17 +1250,18 @@ fn read_byte_array(env: &mut JNIEnv, value: &JByteArray) -> Vec<u8> {
     if len <= 0 {
         return Vec::new();
     }
-    let mut buf = vec![0u8; len as usize];
+    let mut buf = vec![0i8; len as usize];
     if env.get_byte_array_region(value, 0, &mut buf).is_err() {
         return Vec::new();
     }
-    buf
+    buf.iter().map(|byte| *byte as u8).collect()
 }
 
 fn byte_array<'local>(env: &mut JNIEnv<'local>, values: &[u8]) -> JByteArray<'local> {
     match env.new_byte_array(values.len() as i32) {
         Ok(array) => {
-            let _ = env.set_byte_array_region(&array, 0, values);
+            let signed: Vec<i8> = values.iter().map(|byte| *byte as i8).collect();
+            let _ = env.set_byte_array_region(&array, 0, &signed);
             array
         }
         Err(_) => JByteArray::default(),
@@ -2617,7 +2618,10 @@ fn queue_item_row(item: &litube_player::queue::QueueItem) -> String {
     )
 }
 
-fn queue_rows(env: &mut JNIEnv, items: &[litube_player::queue::QueueItem]) -> JObjectArray<'_> {
+fn queue_rows<'local>(
+    env: &mut JNIEnv<'local>,
+    items: &[litube_player::queue::QueueItem],
+) -> JObjectArray<'local> {
     let rows: Vec<String> = items.iter().map(queue_item_row).collect();
     string_array(env, &rows)
 }

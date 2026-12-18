@@ -22,15 +22,15 @@ pub fn allowed(url: &str) -> bool {
 }
 
 /// One cached file: (name, last_modified_ms, length_bytes).
-pub type CacheFile = (&'static str, i64, i64);
+pub type CacheFile<'a> = (&'a str, i64, i64);
 
 /// Names `clean()` would delete: first everything older than a day, then
 /// oldest-first until the total fits the 64 MiB budget.
-pub fn eviction_plan(files: &[CacheFile], now_ms: i64) -> Vec<String> {
-    let mut sorted: Vec<&CacheFile> = files.iter().collect();
+pub fn eviction_plan(files: &[CacheFile<'_>], now_ms: i64) -> Vec<String> {
+    let mut sorted: Vec<&CacheFile<'_>> = files.iter().collect();
     sorted.sort_by_key(|file| file.1);
     let mut deleted: Vec<String> = Vec::new();
-    let mut remaining: Vec<&&CacheFile> = Vec::new();
+    let mut remaining: Vec<&&CacheFile<'_>> = Vec::new();
     for file in &sorted {
         if now_ms - file.1 > MAX_AGE_MS {
             deleted.push(file.0.to_string());
