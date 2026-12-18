@@ -107,7 +107,7 @@ fun ChannelScreen(
     AppTheme {
         val hideShorts = LocalHideShorts.current
         LaunchedEffect(hideShorts, state.selectedTab) {
-            if (hideShorts && state.selectedTab == ChannelTab.Shorts) onAction(ChannelAction.SelectTab(ChannelTab.Home))
+            if (!com.hhst.youtubelite.NativeBridge.destinationVisible("shorts", hideShorts) && state.selectedTab == ChannelTab.Shorts) onAction(ChannelAction.SelectTab(ChannelTab.Home))
         }
         BoxWithConstraints(modifier.fillMaxSize().nestedScroll(appBar.connection).background(DesignTokens.Background).testTag("channel-page")) {
             val width = maxWidth.value
@@ -395,7 +395,7 @@ internal fun ChannelTabBar(selected: ChannelTab, onAction: (ChannelAction) -> Un
             }
             Row(Modifier.height(ChannelLayout.TabBarHeight.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(ChannelLayout.TabsStartInset.dp))
-                ChannelTab.entries.filterNot { LocalHideShorts.current && it == ChannelTab.Shorts }.forEach { tab ->
+                ChannelTab.entries.filter { it != ChannelTab.Shorts || com.hhst.youtubelite.NativeBridge.destinationVisible("shorts", LocalHideShorts.current) }.forEach { tab ->
                     val isSelected = tab == selected
                     Box(Modifier.height(ChannelLayout.TabBarHeight.dp)
                         .widthIn(min = ChannelLayout.TabMinWidth.dp)

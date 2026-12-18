@@ -269,7 +269,16 @@ private fun SubscriptionAvatar(channel: SubscribedChannel, size: androidx.compos
 private fun SubscriptionsFeed(content: SubscriptionsContent.Feed, width: Float, gridState: androidx.compose.foundation.lazy.grid.LazyGridState, verification: com.hhst.youtubelite.core.VerificationRequired?, onAction: (SubscriptionsAction) -> Unit) {
     val compact = width < 600f
     val hidden = com.hhst.youtubelite.ui.design.LocalHideShorts.current
-    val visibleItems = remember(content.page.items, hidden) { content.page.items.filterNot { hidden && it.short } }
+    val visibleItems = remember(content.page.items, hidden) {
+        val items = content.page.items
+        val mask = com.hhst.youtubelite.NativeBridge.shortsFeedMask(
+            BooleanArray(items.size),
+            BooleanArray(items.size) { items[it].short },
+            hidden,
+        )
+        if (mask != null) items.filterIndexed { index, _ -> mask[index] }
+        else items.filterNot { hidden && it.short }
+    }
     val nearEnd by remember(gridState, visibleItems.size) { derivedStateOf {
         (gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) >= visibleItems.size - 2
     } }

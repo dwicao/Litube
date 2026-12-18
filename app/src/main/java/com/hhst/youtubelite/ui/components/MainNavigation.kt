@@ -30,7 +30,7 @@ enum class MainTab(val label: String) { Home("Home"), Shorts("Shorts"), Subscrip
 object MainTabs {
     fun tabs(signedIn: Boolean, hideShorts: Boolean = false) =
         (if (signedIn) MainTab.entries else listOf(MainTab.Home, MainTab.Shorts, MainTab.You))
-            .filterNot { hideShorts && it == MainTab.Shorts }
+            .filter { it != MainTab.Shorts || com.hhst.youtubelite.NativeBridge.destinationVisible("shorts", hideShorts) }
 
     /**
      * Reuses an existing destination instance instead of stacking a new one on

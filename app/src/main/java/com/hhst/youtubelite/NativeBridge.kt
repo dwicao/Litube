@@ -41,5 +41,31 @@ object NativeBridge {
         return runCatching { nativeContentLinkKind(url) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
+    /**
+     * Rust hide-shorts feed mask (one visible flag per item), or null when
+     * the native library is unavailable or the shapes disagree; callers
+     * then apply the Kotlin predicate, which is identical.
+     */
+    fun shortsFeedMask(shelfFlags: BooleanArray, shortFlags: BooleanArray, hideShorts: Boolean): BooleanArray? {
+        if (shelfFlags.size != shortFlags.size || !load()) return null
+        val mask = runCatching { nativeShortsFeedMask(shelfFlags, shortFlags, hideShorts) }.getOrNull() ?: return null
+        return mask.takeIf { it.size == shelfFlags.size }
+    }
+
+    /** Rust hide-shorts destination visibility; Kotlin fallback is identical. */
+    fun destinationVisible(kind: String, hideShorts: Boolean): Boolean =
+        if (load()) runCatching { nativeDestinationVisible(kind, hideShorts) }.getOrNull()
+            ?: !(hideShorts && kind == "shorts")
+        else !(hideShorts && kind == "shorts")
+    }
+
     @JvmStatic external fun nativeContentLinkKind(input: String): String
+
+    @JvmStatic external fun nativeShortsFeedMask(
+        shelfFlags: BooleanArray,
+        shortFlags: BooleanArray,
+        hideShorts: Boolean,
+    ): BooleanArray
+
+    @JvmStatic external fun nativeDestinationVisible(kind: String, hideShorts: Boolean): Boolean
 }

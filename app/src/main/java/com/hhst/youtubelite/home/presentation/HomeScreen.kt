@@ -87,7 +87,14 @@ fun HomeScreen(state: HomeUiState, onAction: (HomeAction) -> Unit, modifier: Mod
             val density = LocalDensity.current.density
             val feed = state.content as? HomeContent.Feed
             val visibleItems = remember(feed?.page?.items, hideShorts) {
-                feed?.page?.items.orEmpty().filterNot { hideShorts && (it is FeedItem.Shorts || it is FeedItem.Video && it.short) }
+                val items = feed?.page?.items.orEmpty()
+                val mask = com.hhst.youtubelite.NativeBridge.shortsFeedMask(
+                    BooleanArray(items.size) { items[it] is FeedItem.Shorts },
+                    BooleanArray(items.size) { (items[it] as? FeedItem.Video)?.short == true },
+                    hideShorts,
+                )
+                if (mask != null) items.filterIndexed { index, _ -> mask[index] }
+                else items.filterNot { hideShorts && (it is FeedItem.Shorts || it is FeedItem.Video && it.short) }
             }
             val warmCandidate by rememberUpdatedState(onWarmCandidate)
             val homeLifecycle = LocalLifecycleOwner.current.lifecycle
@@ -303,7 +310,7 @@ private fun HomeBottomBar(signedIn: Boolean, onAction: (HomeAction) -> Unit, ava
         Box(Modifier.fillMaxWidth().height(1.dp).background(DesignTokens.NavigationDivider))
         Row(Modifier.fillMaxWidth().height(DesignTokens.BottomBarHeight)) {
             val destinations = if (signedIn) HomeDestination.entries else listOf(HomeDestination.Home, HomeDestination.Shorts, HomeDestination.You)
-            destinations.filterNot { LocalHideShorts.current && it == HomeDestination.Shorts }.forEach { destination ->
+            destinations.filter { it != HomeDestination.Shorts || com.hhst.youtubelite.NativeBridge.destinationVisible("shorts", LocalHideShorts.current) }.forEach { destination ->
                 Column(Modifier.weight(1f).fillMaxHeight()
                     .selectable(destination == HomeDestination.Home, role = Role.Tab) {
                         haptic()

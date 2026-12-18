@@ -74,7 +74,7 @@ fun SearchResultsScreen(
     AppTheme {
         val hideShorts = LocalHideShorts.current
         LaunchedEffect(hideShorts, state.filters.type) {
-            if (hideShorts && state.filters.type == SearchResultType.Shorts) onAction(SearchAction.SelectResultType(SearchResultType.All))
+            if (!com.hhst.youtubelite.NativeBridge.destinationVisible("shorts", hideShorts) && state.filters.type == SearchResultType.Shorts) onAction(SearchAction.SelectResultType(SearchResultType.All))
         }
         BoxWithConstraints(modifier.fillMaxSize().nestedScroll(appBar.connection).background(DesignTokens.Background).testTag("search-results")) {
             val width = maxWidth.value
@@ -259,7 +259,7 @@ private fun SearchFilterBar(filters: SearchFilters, onAction: (SearchAction) -> 
                     SelectField(
                         tag = "search-filter-type",
                         selected = filters.type,
-                        options = SearchResultType.entries.filterNot { LocalHideShorts.current && it == SearchResultType.Shorts },
+                        options = SearchResultType.entries.filter { it != SearchResultType.Shorts || com.hhst.youtubelite.NativeBridge.destinationVisible("shorts", LocalHideShorts.current) },
                         labelOf = { stringResource(it.labelResource) },
                         minWidth = SearchResultsLayout.FilterTypeMinWidth,
                         chipHeight = chipHeight,
@@ -323,7 +323,7 @@ private fun SearchNavigationBar(signedIn: Boolean, onAction: (SearchAction) -> U
     Column(Modifier.fillMaxWidth().testTag("search-navigation")) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(DesignTokens.NavigationDivider))
         Row(Modifier.fillMaxWidth().height(SearchResultsLayout.NavigationHeight.dp)) {
-            destinations.filterNot { LocalHideShorts.current && it == SearchDestination.Shorts }.forEach { destination ->
+            destinations.filter { it != SearchDestination.Shorts || com.hhst.youtubelite.NativeBridge.destinationVisible("shorts", LocalHideShorts.current) }.forEach { destination ->
                 Column(Modifier.weight(1f).fillMaxHeight()
                     .clickable(role = Role.Tab) { onAction(SearchAction.SelectDestination(destination)) }
                     .testTag("search-nav-${destination.name}"),

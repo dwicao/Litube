@@ -105,3 +105,53 @@ mod tests {
         assert!(!entry_usable(3, 3, 1_000, 2_000, true));
     }
 }
+
+/// Kind name the shell passes for Shorts destinations (tabs/filters).
+pub const SHORTS_KIND: &str = "shorts";
+
+/// A feed entry is a Shorts entry when it is a Shorts shelf or a
+/// short-flagged video (the HomeScreen filter predicate).
+pub fn is_short_item(is_shelf: bool, video_is_short: bool) -> bool {
+    is_shelf || video_is_short
+}
+
+pub fn feed_visible(is_shelf: bool, video_is_short: bool, hide_shorts: bool) -> bool {
+    !hide_shorts || !is_short_item(is_shelf, video_is_short)
+}
+
+/// Batch form used by the JNI feed filter: one visibility flag per item.
+pub fn feed_visible_mask(items: &[(bool, bool)], hide_shorts: bool) -> Vec<bool> {
+    items.iter().map(|&(shelf, short)| feed_visible(shelf, short, hide_shorts)).collect()
+}
+
+/// Tab/filter/destination visibility under hide-shorts: only the Shorts
+/// destination is removed, and only while the preference is on.
+pub fn destination_visible(kind: &str, hide_shorts: bool) -> bool {
+    !(hide_shorts && kind == SHORTS_KIND)
+}
+
+#[cfg(test)]
+mod hide_shorts_tests {
+    use super::*;
+
+    #[test]
+    fn feed_filter_combinations() {
+        assert!(feed_visible(false, false, true));
+        assert!(!feed_visible(true, false, true));
+        assert!(!feed_visible(false, true, true));
+        assert!(!feed_visible(true, true, true));
+        assert!(feed_visible(true, true, false));
+        let items = [(false, false), (true, false), (false, true), (true, true)];
+        assert_eq!(feed_visible_mask(&items, true), vec![true, false, false, false]);
+        assert_eq!(feed_visible_mask(&items, false), vec![true, true, true, true]);
+        assert!(feed_visible_mask(&[], true).is_empty());
+    }
+
+    #[test]
+    fn destination_visibility() {
+        assert!(!destination_visible(SHORTS_KIND, true));
+        assert!(destination_visible(SHORTS_KIND, false));
+        assert!(destination_visible("home", true));
+        assert!(destination_visible("subscriptions", true));
+    }
+}
