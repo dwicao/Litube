@@ -32,8 +32,8 @@ android {
         applicationId = "com.hhst.litube"
         minSdk = 24
         targetSdk = 36
-        versionCode = 530
-        versionName = "5.3.0"
+        versionCode = 531
+        versionName = "5.3.1"
         buildConfigField("String", "DIAGNOSTIC_BUILD_ID", "\"$diagnosticBuildId\"")
         buildConfigField("String", "DIAGNOSTIC_DEPENDENCIES", "\"Media3=${libs.versions.media3.get()};OkHttp=${libs.versions.okhttp.get()};kotlinx-serialization=${libs.versions.kotlinxSerialization.get()};UPnPCast=${libs.versions.upnpcast.get()};MSC=${libs.versions.msc.get()}\"")
         testInstrumentationRunner = "com.hhst.youtubelite.ContentTestRunner"
