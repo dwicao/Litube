@@ -40,7 +40,7 @@ jobs:
         run: >-
           cargo llvm-cov
           -p litube-core -p litube-extractor -p litube-downloader
-          -p litube-player -p litube-cast -p litube-diagnostics
+          -p litube-player -p litube-cast -p litube-diagnostics -p litube-domains
           --lcov --output-path lcov.info --fail-under-lines 85
       - uses: actions/upload-artifact@v4
         if: always()

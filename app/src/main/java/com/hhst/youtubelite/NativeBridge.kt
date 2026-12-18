@@ -34,4 +34,12 @@ object NativeBridge {
     @JvmStatic external fun nativeVideoId(input: String): String
 
     @JvmStatic external fun nativeStartPositionMs(input: String): Long
+
+    /** Rust `ContentLink` kind ("video", "playlist", ...) or null when unparseable. */
+    fun contentLinkKind(url: String?): String? {
+        if (url.isNullOrBlank() || !load()) return null
+        return runCatching { nativeContentLinkKind(url) }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    @JvmStatic external fun nativeContentLinkKind(input: String): String
 }
