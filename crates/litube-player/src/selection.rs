@@ -256,7 +256,8 @@ mod tests {
         let mut pot = video(720, 30, "vp9", 100);
         pot.url = "https://x/v?pot=abc".to_string();
         let plain = video(720, 30, "avc", 999);
-        let best = filter_best(&[plain.clone(), pot.clone()]);
+        let pool = [plain.clone(), pot.clone()];
+        let best = filter_best(&pool);
         assert_eq!(best.len(), 1);
         assert!(best[0].url.contains("pot="));
         assert!(is_better(&pot, &plain));

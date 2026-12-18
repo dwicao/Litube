@@ -59,19 +59,19 @@ mod tests {
 
     #[test]
     fn proven_combos_enable() {
-        let matrix = matrix(true, true);
-        assert_eq!(matrix.len(), 7);
-        assert_eq!(matrix[0].status, ComboStatus::Enabled);
-        assert_eq!(matrix[0].video_mime, Some(VIDEO_H264));
-        assert_eq!(matrix[1].status, ComboStatus::Enabled);
-        assert_eq!(matrix[1].container, "M4A");
-        assert_eq!(matrix[1].video_mime, None);
+        let entries = matrix(true, true);
+        assert_eq!(entries.len(), 7);
+        assert_eq!(entries[0].status, ComboStatus::Enabled);
+        assert_eq!(entries[0].video_mime, Some(VIDEO_H264));
+        assert_eq!(entries[1].status, ComboStatus::Enabled);
+        assert_eq!(entries[1].container, "M4A");
+        assert_eq!(entries[1].video_mime, None);
     }
 
     #[test]
     fn unproven_combos_gate() {
-        let matrix = matrix(false, false);
-        assert!(matrix.iter().all(|e| e.status == ComboStatus::Gated));
+        let entries = matrix(false, false);
+        assert!(entries.iter().all(|e| e.status == ComboStatus::Gated));
         let mixed = matrix(true, false);
         assert_eq!(mixed[0].status, ComboStatus::Enabled);
         assert_eq!(mixed[1].status, ComboStatus::Gated);
