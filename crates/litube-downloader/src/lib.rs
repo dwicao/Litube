@@ -4,7 +4,10 @@
 //! mux combo matrix ([`media_combo`]). Android-bound work (WorkManager,
 //! notifications, SAF) stays in the Kotlin shell behind the same ports.
 
+pub mod batch_stats;
 pub mod media_combo;
 pub mod model;
+pub mod settings;
 pub mod share;
+pub mod snapshot_guard;
 pub mod state_machine;

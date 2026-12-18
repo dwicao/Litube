@@ -2,6 +2,9 @@
 //! video-ID and start-time parsing ([`video_id`]), the serializable format
 //! models ([`model`]) and the TTL layered cache ([`cache`]).
 
+pub mod adaptive_client;
 pub mod cache;
+pub mod cookie_identity;
 pub mod model;
+pub mod read_retry;
 pub mod video_id;

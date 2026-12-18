@@ -119,6 +119,11 @@ impl DownloadConfig {
     }
 }
 
+pub const MAX_SNAPSHOT_ITEMS: usize = 500;
+pub const MAX_SNAPSHOT_BYTES: i64 = 1 * 1024 * 1024;
+/// Native queue cap; the player queue repository stays at 50.
+pub const NATIVE_QUEUE_CAP: usize = 50;
+
 #[cfg(test)]
 mod tests {
     use super::*;

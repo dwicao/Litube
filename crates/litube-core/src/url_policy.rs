@@ -34,15 +34,18 @@ com.sa com.sb sc se com.sg sh si sk com.sl sn so sm sr st com.sv td tg co.th com
 com.tr tt com.tw co.tz com.ua co.ug co.uk com.uy co.uz com.vc co.ve co.vi com.vn vu ws rs co.za \
 co.zm co.zw cat";
 
-pub(crate) struct ParsedUrl {
+pub struct ParsedUrl {
     pub scheme: String,
     pub host: String,
     pub port: Option<u16>,
     pub has_userinfo: bool,
     pub path: String,
+    /// Raw query string (between `?` and `#`), empty when absent.
+    pub query: String,
+    pub has_query: bool,
 }
 
-pub(crate) fn parse_url(url: &str) -> Option<ParsedUrl> {
+pub fn parse_url(url: &str) -> Option<ParsedUrl> {
     let (scheme, rest) = url.split_once("://")?;
     let first = scheme.chars().next()?;
     if !first.is_ascii_alphabetic()
@@ -63,6 +66,11 @@ pub(crate) fn parse_url(url: &str) -> Option<ParsedUrl> {
         format!("/{}", &stripped[..end])
     } else {
         String::new()
+    };
+    let before_fragment = after.split('#').next().unwrap_or(after);
+    let (has_query, query) = match before_fragment.split_once('?') {
+        Some((_, q)) => (true, q.to_string()),
+        None => (false, String::new()),
     };
     let (has_userinfo, hostport) = match authority.rsplit_once('@') {
         Some((_, hp)) => (true, hp),
@@ -96,6 +104,8 @@ pub(crate) fn parse_url(url: &str) -> Option<ParsedUrl> {
         port,
         has_userinfo,
         path,
+        query,
+        has_query,
     })
 }
 

@@ -4,4 +4,6 @@
 //! [`selection::prefer_playable`] takes that predicate as a parameter.
 
 pub mod audio_track;
+pub mod claim;
 pub mod selection;
+pub mod subtitle_selection;

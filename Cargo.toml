@@ -7,6 +7,7 @@ members = [
     "crates/litube-player",
     "crates/litube-cast",
     "crates/litube-diagnostics",
+    "crates/litube-domains",
     "crates/litube-android",
 ]
 

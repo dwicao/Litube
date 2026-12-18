@@ -46,6 +46,17 @@ pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeStartPositio
     litube_extractor::video_id::start_position_ms(Some(&text)).unwrap_or(-1)
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_hhst_youtubelite_NativeBridge_nativeContentLinkKind<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    input: JString<'local>,
+) -> JString<'local> {
+    let text = read_string(&mut env, &input);
+    let kind = litube_domains::navigation::parse(&text).map_or("", |link| link.kind_name());
+    env.new_string(kind).unwrap()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
