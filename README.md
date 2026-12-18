@@ -10,7 +10,7 @@
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-v4.0.0-C71C3A?style=flat-square" alt="Litube v4.0.0">
+    <img src="https://img.shields.io/badge/version-v5.0.0-C71C3A?style=flat-square" alt="Litube v5.0.0">
     <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square" alt="Android 7.0 or later">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-596273?style=flat-square" alt="GPL v3 license"></a>
   </p>
@@ -19,6 +19,23 @@
 Built on a [fork of MediaServiceCore](https://github.com/HydeYYHH/MediaServiceCore), the YouTube engine used by [SmartTube](https://github.com/yuliskov/SmartTube), and inspired by [NewTube](https://github.com/aleixrodriala/newtube). Our thanks to the maintainers and contributors of both projects for the work, code, and ideas that make Litube possible.
 
 Browse videos and Shorts, follow your favorite channels, and organize your playlists in an Android interface built with Jetpack Compose. Watch videos, listen in the background, or save your favorites for offline playback.
+
+## Rust core (v5)
+
+Portable logic lives in Rust crates under `crates/` — `litube-core` (URL policy,
+page classification, markup escaping), `litube-extractor` (video IDs, format
+models, layered cache), `litube-downloader` (state machine, share parsing,
+mux matrix), `litube-player` (stream/audio-track selection), `litube-cast`
+(DASH `sidx` parsing) and `litube-diagnostics` (progress watchdog). The Kotlin
+shell keeps what Android owns: Compose UI, Media3 playback, services,
+notifications and the JavaScript solver assets. `NativeBridge` loads
+`liblitube.so` and falls back to Kotlin when it is absent.
+
+Everything is built by GitHub CI only — including the cargo-ndk `.so` build
+into `jniLibs`, the 85% Rust line-coverage gate (`cargo llvm-cov`), and release
+signing. Release APKs are signed with the public AOSP test key: anyone can
+sign with it, and it cannot update installs signed with a different key in
+place (uninstall first; settings backup/restore keeps your data).
 
 ## Previews
 
