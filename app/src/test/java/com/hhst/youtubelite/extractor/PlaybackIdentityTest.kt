@@ -160,6 +160,23 @@ class PlaybackIdentityTest {
         assertTrue(minted.isEmpty())
     }
 
+    @Test fun gvsRejectionAttachesPotOnNextResolveOnly() {
+        val playback = MscPlayback(solver, tokens, { RequestContext(visitor = "persistent-visitor") })
+        val body = """{"videoDetails":{"videoId":"$id","lengthSeconds":"10"},"streamingData":{
+            "adaptiveFormats":[
+              {"itag":137,"mimeType":"video/mp4; codecs=\"avc1.640028\"","height":1080,"url":"https://media.example.test/video"},
+              {"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","url":"https://media.example.test/audio"}]}}"""
+        // First resolve stays on the direct fast path: no minting.
+        val first = playback.resolve(id, context("page-visitor", response = body), null, false, emptySet())
+        assertTrue(first.stream.formats.none { it.url.contains("pot=") })
+        assertTrue(minted.isEmpty())
+        // After a pot-less 403 for this video+client, the next resolve mints GVS and attaches.
+        playback.markGvsRejected(id, StreamClient.VISIONOS)
+        val second = playback.resolve(id, context("page-visitor", response = body), null, false, emptySet())
+        assertTrue(second.stream.formats.all { it.url.contains("pot=token-GVS") })
+        assertEquals(1, minted.count { it.purpose == PoTokenMinter.Purpose.GVS && it.client == StreamClient.VISIONOS })
+    }
+
     @Test fun scriptTransportFailuresRetainTheirClassificationAndSafeCause() {
         val failingSolver = object : SignatureSolver by solver {
             override fun playerScript(playerUrl: String, context: ExtractionContext): String =

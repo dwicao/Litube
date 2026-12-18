@@ -44,6 +44,13 @@ class MscPlayback(
     }
 
     private val active = ThreadLocal<Task?>()
+
+    /** (videoId, client) pairs whose pot-less GVS URL was refused with 403. */
+    private val gvsRejected = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun markGvsRejected(videoId: String, client: StreamClient) {
+        gvsRejected += "$videoId:${client.name}"
+    }
     private val transport = HttpClientBridge()
 
     val session: PlaybackSession = PlaybackSession(
@@ -138,6 +145,9 @@ class MscPlayback(
     private fun attachMissingPoToken(client: PlayerClient, task: Task, stream: Stream) {
         val streamClient = mapClient(client)
         if (streamClient.webTokens) return
+        // Fast path stays token-free until this video+client actually 403'd
+        // without pot; only then does the next resolve pay the mint cost.
+        if ("${task.videoId}:${streamClient.name}" !in gvsRejected) return
         val target = stream.formats.firstOrNull { it.url.isNotBlank() } ?: return
         if (urlParameter("pot", target.url) != null) return
         try {

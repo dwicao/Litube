@@ -88,10 +88,14 @@ class YoutubeExtractionHost(
         ) {
             clientOrder.mediaForbidden(videoId, sessions.scopeHint(), plan.client)
         }
+        val hasPot = MscPlayback.urlParameter("pot", url) != null
+        if (reason == MediaRejection.FORBIDDEN && !hasPot && !plan.client.webTokens) {
+            playback.markGvsRejected(videoId, plan.client)
+        }
         AppLog.event(AppLog.Category.EXTRACTOR,
             "client_media_rejected", mapOf("client" to plan.client.name, "reason" to reason.code,
                 "defer_ms" to 30_000,
-                "has_pot" to (MscPlayback.urlParameter("pot", url) != null),
+                "has_pot" to hasPot,
                 "expire_in_ms" to (MscPlayback.urlParameter("expire", url)?.toLongOrNull()
                     ?.let { it * 1000 - System.currentTimeMillis() } ?: -1L)),
             context = diagnosticContext)
