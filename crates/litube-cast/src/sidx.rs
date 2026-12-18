@@ -234,7 +234,7 @@ mod tests {
         assert_eq!(index.sizes, vec![100, 50]);
         let sidx_start = 12;
         assert_eq!(index.offsets[0], (data.len()) as i64);
-        assert_eq!(index.offsets[0], sidx_start + (data.len() - sidx_start) as i64);
+        assert_eq!(index.offsets[0], (sidx_start + (data.len() - sidx_start)) as i64);
         assert_eq!(index.offsets[1], index.offsets[0] + 100);
         assert_eq!(index.times_us, vec![0, 500_000]);
         assert_eq!(index.durations_us, vec![500_000, 500_000]);
