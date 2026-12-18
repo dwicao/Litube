@@ -1964,7 +1964,14 @@ class PlaybackEngine(
             val profile = rejectedProfile ?: stream.formats.firstOrNull {
                 it.url == failedUri?.toString()
             }?.requestPlan?.client
-            val backup = profile?.let(stream::excluding)
+            // Exclude every currently refused client, not just the failed one,
+            // so the backup cannot rebuild on a client googlevideo already
+            // rejected for this video.
+            val excluded = buildSet {
+                profile?.let { add(it) }
+                videoId?.let { addAll(extractor.deferredClients(it)) }
+            }
+            val backup = if (excluded.isNotEmpty()) stream.excluding(excluded) else null
             if (backup != null && runCatching { resolveSource(backup, metadata) }.isSuccess) {
                 currentStream = backup
                 rebuildAtCurrentPosition(backup, metadata, startMs = player.currentPosition, reloadCast = true)

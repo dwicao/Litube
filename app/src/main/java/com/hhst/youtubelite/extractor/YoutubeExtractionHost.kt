@@ -90,7 +90,11 @@ class YoutubeExtractionHost(
         }
         AppLog.event(AppLog.Category.EXTRACTOR,
             "client_media_rejected", mapOf("client" to plan.client.name, "reason" to reason.code,
-                "defer_ms" to 30_000), context = diagnosticContext)
+                "defer_ms" to 30_000,
+                "has_pot" to (MscPlayback.urlParameter("pot", url) != null),
+                "expire_in_ms" to (MscPlayback.urlParameter("expire", url)?.toLongOrNull()
+                    ?.let { it * 1000 - System.currentTimeMillis() } ?: -1L)),
+            context = diagnosticContext)
         return plan.client
     }
 

@@ -124,7 +124,49 @@ class MscPlayback(
                     stream.formats = (stream.formats + extra.formats).distinctBy { format -> format.url }
                 }
             }
+            attachMissingPoToken(value.client, task, stream)
             return Resolved(mapMetadata(videoId, answer), stream)
+        }
+    }
+
+    /**
+     * Non-WEB clients (VISIONOS/ANDROID_VR) get googlevideo 403s mid-stream
+     * when their URLs carry no PoToken. The library normally attaches one
+     * through TokenAdapter; when it did not, mint a GVS token here and
+     * append it, leaving the stream untouched on any failure.
+     */
+    private fun attachMissingPoToken(client: PlayerClient, task: Task, stream: Stream) {
+        val streamClient = mapClient(client)
+        if (streamClient.webTokens) return
+        val target = stream.formats.firstOrNull { it.url.isNotBlank() } ?: return
+        if (urlParameter("pot", target.url) != null) return
+        try {
+            val context = task.webContext()
+            val binding = when {
+                context.session.videoBoundGvs -> PoTokenMinter.Binding.VIDEO
+                context.session.account == WebAccount.ANONYMOUS -> PoTokenMinter.Binding.VISITOR
+                else -> PoTokenMinter.Binding.DATA_SYNC
+            }
+            val identifier = when (binding) {
+                PoTokenMinter.Binding.VIDEO -> task.videoId
+                PoTokenMinter.Binding.VISITOR -> context.session.visitorData
+                PoTokenMinter.Binding.DATA_SYNC -> context.session.dataSyncId
+            }?.takeIf { it.isNotBlank() } ?: return
+            val minted = tokens.mint(
+                PoTokenMinter.TokenRequest(
+                    PoTokenMinter.Purpose.GVS, streamClient, MediaProtocol.HTTPS,
+                    binding, identifier, context.session.scope(),
+                ),
+                context,
+            )
+            stream.formats = stream.formats.map { format ->
+                if (format.url.isBlank() || urlParameter("pot", format.url) != null) format
+                else format.copy(url = appendPoToken(format.url, minted.value))
+            }
+            context.diagnostics.event("gvs-token-attached", streamClient.name, binding.name, 0, 0)
+        } catch (failure: IOException) {
+            AppLog.event(AppLog.Category.EXTRACTOR, "gvs_token_unavailable",
+                mapOf("client" to streamClient.name), failure)
         }
     }
 
@@ -204,8 +246,11 @@ class MscPlayback(
         override fun token(request: PlayerTokenRequest): PlayerToken? {
             val task = active.get() ?: return null
             val client = mapClient(request.client)
-            if (!client.webTokens) return null
+            if (!client.webTokens && request.purpose != TokenPurpose.MEDIA) return null
             val context = task.webContext()
+            if (!client.webTokens) {
+                context.diagnostics.event("gvs-token-request", client.name, request.purpose.name, 0, 0)
+            }
             val purpose = when (request.purpose) {
                 TokenPurpose.PLAYER -> PoTokenMinter.Purpose.PLAYER
                 TokenPurpose.MEDIA -> PoTokenMinter.Purpose.GVS
@@ -297,6 +342,18 @@ class MscPlayback(
         internal fun urlParameter(name: String, url: String): String? =
             url.substringBefore('#').substringAfter('?', "").split('&')
                 .firstOrNull { it.substringBefore('=') == name }?.substringAfter('=', "")
+
+        /** Query-encode a PoToken value (unreserved bytes pass through). */
+        internal fun appendPoToken(url: String, token: String): String {
+            val encoded = token.toByteArray(Charsets.UTF_8).joinToString("") { byte ->
+                val value = byte.toInt() and 0xFF
+                val ch = value.toChar()
+                if (ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' ||
+                    ch == '-' || ch == '.' || ch == '_' || ch == '~'
+                ) ch.toString() else "%%%02X".format(value)
+            }
+            return url + (if ('?' in url) "&pot=" else "?pot=") + encoded
+        }
     }
 }
 

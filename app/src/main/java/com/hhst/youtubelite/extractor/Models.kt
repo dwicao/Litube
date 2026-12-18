@@ -121,10 +121,12 @@ class Stream(
     }
 
     /** Keep the complete source context for an already extracted fallback, without another API call. */
-    fun excluding(client: StreamClient): Stream = Stream().also { result ->
+    fun excluding(client: StreamClient): Stream = excluding(setOf(client))
+
+    fun excluding(clients: Set<StreamClient>): Stream = Stream().also { result ->
         result.copyFrom(this)
-        result.formats = formats.filter { it.requestPlan != null && it.requestPlan.client != client }
-        result.manifests = manifests.filter { it.requestPlan?.client != client }
+        result.formats = formats.filter { it.requestPlan != null && it.requestPlan.client !in clients }
+        result.manifests = manifests.filter { it.requestPlan?.client !in clients }
         val dash = result.manifests.firstOrNull { it.protocol == MediaProtocol.DASH }
         val hls = result.manifests.firstOrNull { it.protocol == MediaProtocol.HLS }
         result.dashUrl = dash?.url; result.dashRequestPlan = dash?.requestPlan
