@@ -37,7 +37,8 @@ class ExtractorTest {
                     throw IOException("solver unavailable on JVM")
             },
             tokens = object : PoTokenMinter {
-                override fun mint(request: PoTokenMinter.TokenRequest, context: ExtractionContext) = throw IOException("no minter on JVM")
+                override fun mint(request: PoTokenMinter.TokenRequest, context: ExtractionContext) =
+                    PoTokenMinter.Token("token-${request.purpose}", Long.MAX_VALUE)
                 override fun invalidate(scope: String) {}
             },
         )

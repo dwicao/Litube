@@ -256,7 +256,10 @@ class MscPlayback(
         override fun token(request: PlayerTokenRequest): PlayerToken? {
             val task = active.get() ?: return null
             val client = mapClient(request.client)
-            if (!client.webTokens) return null
+            // Non-WEB clients (VISIONOS/ANDROID_VR/TV) need PLAYER tokens in the
+            // /player request too; without one YouTube returns playability_unplayable.
+            // MEDIA/SUBTITLE tokens stay WEB-only.
+            if (!client.webTokens && request.purpose != TokenPurpose.PLAYER) return null
             val context = task.webContext()
             val purpose = when (request.purpose) {
                 TokenPurpose.PLAYER -> PoTokenMinter.Purpose.PLAYER

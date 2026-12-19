@@ -46,10 +46,10 @@ class PoTokenProvider(
     } }, 60, 60, TimeUnit.SECONDS) }
 
     override fun mint(request: PoTokenMinter.TokenRequest, context: ExtractionContext): PoTokenMinter.Token = synchronized(lock) {
-        // GVS media tokens are now minted for non-WEB clients too (their
-        // googlevideo URLs 403 mid-stream without pot); player/subtitle
-        // tokens stay WEB-only.
-        val tokenClientAllowed = request.client.webTokens || request.purpose == PoTokenMinter.Purpose.GVS
+        // PLAYER tokens are now minted for non-WEB clients too (their /player
+        // request needs a pot or YouTube returns playability_unplayable); GVS
+        // media tokens are also minted for non-WEB clients. SUBTITLE stays WEB-only.
+        val tokenClientAllowed = request.client.webTokens || request.purpose == PoTokenMinter.Purpose.GVS || request.purpose == PoTokenMinter.Purpose.PLAYER
         if (!tokenClientAllowed || request.scope != context.session.scope() || request.identifier.isBlank()) throw IOException("PO_UNSUPPORTED_CONTEXT")
         context.check()
         tokens[request.cacheKey()]?.takeIf { System.currentTimeMillis() + 30_000 < it.expiresAtMillis }?.let {
